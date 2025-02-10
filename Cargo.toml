@@ -1,0 +1,8 @@
+[package]
+name = "seamwright"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.84"
+description = "Flat patterns for sheet metal work: bends, cones, transitions, elbows and branches"
+license = "MIT"
+publish = false

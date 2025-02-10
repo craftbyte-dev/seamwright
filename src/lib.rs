@@ -1,0 +1,10 @@
+//! seamwright lays out flat patterns for sheet metal work.
+//!
+//! The crate starts from the dimensions a drawing gives and works back to the
+//! blank that has to be cut so that, once bent, rolled or formed, the part
+//! comes out to those dimensions.
+
+pub mod error;
+pub mod units;
+
+pub use error::{Error, Result};
