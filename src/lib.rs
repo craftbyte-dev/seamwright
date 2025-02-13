@@ -5,6 +5,7 @@
 //! comes out to those dimensions.
 
 pub mod error;
+pub mod geom;
 pub mod units;
 
 pub use error::{Error, Result};
