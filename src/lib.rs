@@ -4,6 +4,7 @@
 //! blank that has to be cut so that, once bent, rolled or formed, the part
 //! comes out to those dimensions.
 
+pub mod bend;
 pub mod error;
 pub mod gauge;
 pub mod geom;
