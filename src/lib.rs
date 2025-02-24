@@ -5,6 +5,7 @@
 //! comes out to those dimensions.
 
 pub mod bend;
+pub mod brake;
 pub mod error;
 pub mod gauge;
 pub mod geom;
