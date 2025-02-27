@@ -6,10 +6,12 @@
 
 pub mod bend;
 pub mod brake;
+pub mod cylinder;
 pub mod error;
 pub mod gauge;
 pub mod geom;
 pub mod material;
+pub mod pattern;
 pub mod profile;
 pub mod units;
 
