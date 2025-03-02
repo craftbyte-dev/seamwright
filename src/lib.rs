@@ -13,6 +13,7 @@ pub mod geom;
 pub mod material;
 pub mod pattern;
 pub mod profile;
+pub mod svg;
 pub mod units;
 
 pub use error::{Error, Result};

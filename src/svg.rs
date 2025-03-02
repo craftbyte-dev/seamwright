@@ -1,0 +1,119 @@
+//! Patterns drawn full size as SVG, one user unit to the millimetre.
+//!
+//! The sheet's y axis points up and SVG's points down, so every y is turned
+//! over against the top of the drawing. A print at 100% can be checked with a
+//! rule against the dimensions written on it.
+
+use crate::geom::{Bounds, P2};
+use crate::pattern::{LineKind, Pattern};
+use std::fmt::Write;
+
+/// Space left round a drawing, in millimetres.
+pub const MARGIN: f64 = 10.0;
+
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// A number short enough for a drawing: three decimals, trailing zeros off.
+pub fn num(v: f64) -> String {
+    let mut s = format!("{v:.3}");
+    while s.ends_with('0') {
+        s.pop();
+    }
+    if s.ends_with('.') {
+        s.pop();
+    }
+    if s == "-0" {
+        s = "0".into();
+    }
+    s
+}
+
+struct Frame {
+    top: f64,
+    left: f64,
+}
+
+impl Frame {
+    fn point(&self, p: P2) -> String {
+        format!("{},{}", num(p.x - self.left), num(self.top - p.y))
+    }
+
+    fn points(&self, pts: &[P2]) -> String {
+        pts.iter()
+            .map(|&p| self.point(p))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+fn style(kind: LineKind) -> &'static str {
+    match kind {
+        LineKind::Bend => r##"stroke="#c0392b" stroke-dasharray="6 3""##,
+        LineKind::Mark => r##"stroke="#2471a3" stroke-width="0.25""##,
+        LineKind::Seam => r##"stroke="#1e8449" stroke-dasharray="2 2""##,
+    }
+}
+
+/// Draw one pattern on a page just big enough for it.
+pub fn pattern(p: &Pattern) -> String {
+    let b = p.bounds();
+    page(&[p], b)
+}
+
+/// Draw several patterns, already placed, on one page.
+pub fn page(patterns: &[&Pattern], area: Bounds) -> String {
+    let w = area.width() + 2.0 * MARGIN;
+    let h = area.height() + 2.0 * MARGIN;
+    let f = Frame {
+        top: area.max.y + MARGIN,
+        left: area.min.x - MARGIN,
+    };
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="0 0 {w} {h}">"#,
+        w = num(w),
+        h = num(h)
+    );
+    for p in patterns {
+        let _ = writeln!(s, r#"<g id="{}">"#, escape(&p.name));
+        let _ = writeln!(
+            s,
+            r#"  <polygon points="{}" fill="none" stroke="black" stroke-width="0.5"/>"#,
+            f.points(&p.outline)
+        );
+        for l in &p.lines {
+            let _ = writeln!(
+                s,
+                r#"  <polyline class="{}" points="{}" fill="none" {}/>"#,
+                l.kind.name(),
+                f.points(&l.points),
+                style(l.kind)
+            );
+        }
+        for l in &p.labels {
+            let at = f.point(l.at);
+            let (x, y) = at.split_once(',').expect("point has a comma");
+            let _ = writeln!(
+                s,
+                r#"  <text x="{x}" y="{y}" font-family="sans-serif" font-size="5" text-anchor="middle">{}</text>"#,
+                escape(&l.text)
+            );
+        }
+        let _ = writeln!(s, "</g>");
+    }
+    s.push_str("</svg>\n");
+    s
+}
