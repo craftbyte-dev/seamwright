@@ -6,6 +6,7 @@
 
 pub mod bend;
 pub mod brake;
+pub mod cone;
 pub mod cylinder;
 pub mod error;
 pub mod gauge;

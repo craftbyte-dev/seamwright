@@ -1,0 +1,144 @@
+//! Right cones and frustums, developed by radial lines.
+//!
+//! Every line from the apex down the surface of a right cone has the same true
+//! length, the slant height, so the cone unrolls into a sector of a circle of
+//! that radius. A frustum, a cone with its top cut off square, unrolls into
+//! the ring between two such arcs.
+
+use crate::error::{Error, Result};
+use crate::geom::{p2, P2};
+use crate::pattern::{LineKind, Pattern};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cone {
+    /// Mean diameter at the base.
+    pub base: f64,
+    /// Mean diameter at the top, zero for a cone to a point.
+    pub top: f64,
+    /// Upright height between base and top.
+    pub height: f64,
+    /// Into how many equal pieces the pattern is split, for cones too big for one sheet.
+    pub pieces: usize,
+    /// Points along each arc of a piece.
+    pub divisions: usize,
+}
+
+impl Cone {
+    pub fn new(base: f64, top: f64, height: f64) -> Result<Cone> {
+        if !(base > 0.0 && base.is_finite()) {
+            return Err(Error::invalid("cone", "base diameter must be above zero"));
+        }
+        if !(top >= 0.0 && top.is_finite()) {
+            return Err(Error::invalid("cone", "top diameter must be zero or more"));
+        }
+        if !(height > 0.0 && height.is_finite()) {
+            return Err(Error::invalid("cone", "height must be above zero"));
+        }
+        if (base - top).abs() < 1e-9 {
+            return Err(Error::invalid(
+                "cone",
+                "top and base are the same size: that is a cylinder",
+            ));
+        }
+        Ok(Cone {
+            base,
+            top,
+            height,
+            pieces: 1,
+            divisions: 48,
+        })
+    }
+
+    fn big(&self) -> f64 {
+        self.base.max(self.top) / 2.0
+    }
+
+    fn small(&self) -> f64 {
+        self.base.min(self.top) / 2.0
+    }
+
+    /// The height of the whole cone, up to its apex.
+    pub fn apex_height(&self) -> f64 {
+        self.height * self.big() / (self.big() - self.small())
+    }
+
+    /// Slant height from the apex to the large end: the outer radius of the pattern.
+    pub fn outer_radius(&self) -> f64 {
+        self.big().hypot(self.apex_height())
+    }
+
+    /// Slant height from the apex to the small end: the inner radius of the pattern.
+    pub fn inner_radius(&self) -> f64 {
+        self.outer_radius() * self.small() / self.big()
+    }
+
+    /// The true length of a line down the surface between the two ends.
+    pub fn slant(&self) -> f64 {
+        self.outer_radius() - self.inner_radius()
+    }
+
+    /// The angle of the whole developed sector, in degrees.
+    pub fn sector_angle(&self) -> f64 {
+        360.0 * self.big() / self.outer_radius()
+    }
+
+    /// The angle the side makes with the base, in degrees.
+    pub fn side_angle(&self) -> f64 {
+        self.apex_height().atan2(self.big()).to_degrees()
+    }
+
+    /// The area of the curved surface, as a frustum: pi (R + r) times the slant.
+    pub fn surface_area(&self) -> f64 {
+        std::f64::consts::PI * (self.big() + self.small()) * self.slant()
+    }
+
+    /// The straight distance across the ends of the outer arc, for checking
+    /// the layout with a tape.
+    pub fn outer_chord(&self) -> f64 {
+        let half = (self.sector_angle() / self.pieces as f64 / 2.0).to_radians();
+        2.0 * self.outer_radius() * half.sin()
+    }
+
+    /// The patterns, one per piece, each a sector with its apex at the origin
+    /// before being moved to its own corner.
+    pub fn patterns(&self, name: &str) -> Vec<Pattern> {
+        let pieces = self.pieces.max(1);
+        let span = self.sector_angle() / pieces as f64;
+        let n = self.divisions.max(2);
+        let (ro, ri) = (self.outer_radius(), self.inner_radius());
+        let arc = |r: f64| -> Vec<P2> {
+            (0..=n)
+                .map(|i| {
+                    let a = (90.0 - span / 2.0 + span * i as f64 / n as f64).to_radians();
+                    p2(r * a.cos(), r * a.sin())
+                })
+                .collect()
+        };
+        (0..pieces)
+            .map(|k| {
+                let mut outline = arc(ro);
+                if ri > 0.0 {
+                    let mut inner = arc(ri);
+                    inner.reverse();
+                    outline.extend(inner);
+                } else {
+                    outline.push(p2(0.0, 0.0));
+                }
+                let piece = if pieces > 1 {
+                    format!("{name} {} of {pieces}", k + 1)
+                } else {
+                    name.to_string()
+                };
+                let mut p = Pattern::new(piece, outline);
+                for j in 1..4 {
+                    let a = (90.0 - span / 2.0 + span * j as f64 / 4.0).to_radians();
+                    let dir = p2(a.cos(), a.sin());
+                    p.line(LineKind::Mark, vec![dir * ri, dir * ro]);
+                }
+                p.label(p2(0.0, (ro + ri) / 2.0), p.name.clone());
+                p.to_origin();
+                p
+            })
+            .collect()
+    }
+}
