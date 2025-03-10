@@ -12,6 +12,7 @@ pub mod error;
 pub mod gauge;
 pub mod geom;
 pub mod material;
+pub mod oblique;
 pub mod pattern;
 pub mod profile;
 pub mod svg;
