@@ -1,5 +1,5 @@
-use seamwright::geom::{p2, path_length};
-use seamwright::transition::RectToRound;
+use seamwright::geom::{p2, path_length, signed_area};
+use seamwright::transition::{RectToRound, Seam};
 use std::f64::consts::PI;
 
 fn near(a: f64, b: f64, tol: f64) -> bool {
@@ -88,4 +88,57 @@ fn bad_transitions() {
     let e = RectToRound::new(100.0, 100.0, 100.0, -5.0).unwrap_err();
     assert_eq!(e.to_string(), "transition: height must be above zero");
     assert!(RectToRound::new(100.0, f64::INFINITY, 100.0, 5.0).is_err());
+}
+
+#[test]
+fn seam_up_a_corner() {
+    let mut t = RectToRound::new(400.0, 300.0, 200.0, 250.0).unwrap();
+    let side = t.flat().unwrap();
+    t.seam = Seam::Corner;
+    assert!(near(
+        t.seam_length(),
+        (200f64 - 0.0).hypot(150.0 - 100.0).hypot(250.0),
+        1e-9
+    ));
+    let corner = t.flat().unwrap();
+    assert_eq!(corner.a.len(), 5);
+    // The same surface either way: the same area.
+    let a = signed_area(&side.outline()).abs();
+    let b = signed_area(&corner.outline()).abs();
+    assert!(near(a, b, a * 1e-9), "{a} {b}");
+    let p = t.pattern("corner seam").unwrap();
+    assert_eq!(p.lines.len(), 52);
+}
+
+#[test]
+fn cut_in_halves() {
+    let mut t = RectToRound::new(800.0, 600.0, 500.0, 400.0).unwrap();
+    let whole = t.pattern("hood").unwrap().area();
+    t.halves = true;
+    let parts = t.patterns("hood").unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].name, "hood 1 of 2");
+    assert_eq!(parts[1].labels[0].text, "hood 2 of 2");
+    let sum = parts[0].area() + parts[1].area();
+    assert!(near(sum, whole, whole * 1e-9));
+    // A centred part cuts into two halves that mirror each other.
+    assert!(near(parts[0].area(), parts[1].area(), whole * 1e-9));
+    assert_eq!(parts[0].lines.len(), 26);
+    t.seam = Seam::Corner;
+    let parts = t.patterns("hood").unwrap();
+    let sum = parts[0].area() + parts[1].area();
+    assert!(near(sum, whole, whole * 1e-9));
+}
+
+#[test]
+fn the_true_length_table() {
+    let mut t = RectToRound::new(400.0, 400.0, 300.0, 250.0).unwrap();
+    t.quarter = 2;
+    let table = t.table();
+    let lines: Vec<&str> = table.lines().collect();
+    assert_eq!(lines[0], "corner  point  true length");
+    assert_eq!(lines.len(), 1 + 12 + 1);
+    let corner_to_middle = (200f64.hypot(200.0) - 150.0).hypot(250.0);
+    assert_eq!(lines[2], format!("     1      1  {corner_to_middle:>11.1}"));
+    assert!(lines[13].starts_with("seam "));
 }

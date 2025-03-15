@@ -9,6 +9,7 @@
 //!
 //! The seam runs from the middle of the first side, the one facing -y, up to
 //! the circle, so the pattern is one piece with half a triangle at each end.
+//! It can run up a corner line instead, and a big part can be cut in halves.
 
 use crate::error::{Error, Result};
 use crate::geom::{p2, p3, P2, P3};
@@ -30,6 +31,18 @@ pub struct RectToRound {
     pub offset: P2,
     /// Points along each quarter of the circle.
     pub quarter: usize,
+    pub seam: Seam,
+    /// Cut the part in two, with a second seam opposite the first.
+    pub halves: bool,
+}
+
+/// Where the seam of the pattern runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seam {
+    /// Up the middle of the first side, the -y side.
+    Side,
+    /// Up the line from the first corner, +x -y, to the circle.
+    Corner,
 }
 
 /// A line from a corner of the rectangle to a point on the circle.
@@ -64,6 +77,8 @@ impl RectToRound {
             height,
             offset: P2::default(),
             quarter: 12,
+            seam: Seam::Side,
+            halves: false,
         })
     }
 
@@ -92,17 +107,41 @@ impl RectToRound {
             .collect()
     }
 
-    fn rails(&self) -> (Vec<P3>, Vec<P3>, Vec<Step>) {
+    fn side_middle(&self, before: usize) -> P3 {
         let c = self.corners();
-        let mid = p3(0.0, -self.length / 2.0, 0.0);
-        let rect = vec![mid, c[0], c[1], c[2], c[3], mid];
+        c[(before + 3) % 4].lerp(c[before % 4], 0.5)
+    }
+
+    /// The rails and steps for the quarters `from..to` of the part, where
+    /// quarter k is the fan of corner k+1 and the flat side after it.
+    fn piece(&self, from: usize, to: usize) -> (Vec<P3>, Vec<P3>, Vec<Step>) {
+        let c = self.corners();
         let q = self.quarter.max(1);
-        let mut steps = vec![Step::A];
-        for _ in 0..4 {
+        let circle = self.circle()[from * q..=to * q].to_vec();
+        let mut rect = Vec::new();
+        let mut steps = Vec::new();
+        match self.seam {
+            Seam::Side => {
+                rect.push(self.side_middle(from));
+                rect.extend((from..to).map(|k| c[k % 4]));
+                rect.push(self.side_middle(to));
+                steps.push(Step::A);
+            }
+            Seam::Corner => rect.extend((from..=to).map(|k| c[k % 4])),
+        }
+        for _ in from..to {
             steps.extend(std::iter::repeat(Step::B).take(q));
             steps.push(Step::A);
         }
-        (rect, self.circle(), steps)
+        (rect, circle, steps)
+    }
+
+    fn pieces(&self) -> Vec<(usize, usize)> {
+        if self.halves {
+            vec![(0, 2), (2, 4)]
+        } else {
+            vec![(0, 4)]
+        }
     }
 
     /// The true length of every line from a corner across its fan.
@@ -122,29 +161,66 @@ impl RectToRound {
         out
     }
 
-    /// The true length of the seam, from the middle of the first side to the circle.
+    /// The true length of the seam, from the middle of the first side, or from
+    /// its first corner, up to the circle.
     pub fn seam_length(&self) -> f64 {
-        p3(0.0, -self.length / 2.0, 0.0).dist(self.circle()[0])
+        let foot = match self.seam {
+            Seam::Side => self.side_middle(0),
+            Seam::Corner => self.corners()[0],
+        };
+        foot.dist(self.circle()[0])
     }
 
+    /// The whole part laid flat in one piece, whatever `halves` says.
     pub fn flat(&self) -> Result<Flat> {
-        let (rect, circle, steps) = self.rails();
+        let (rect, circle, steps) = self.piece(0, 4);
         unfold(&rect, &circle, &steps)
     }
 
+    /// The first pattern; the only one unless the part is cut in halves.
     pub fn pattern(&self, name: &str) -> Result<Pattern> {
-        let flat = self.flat()?;
-        let mut p = Pattern::new(name, flat.outline());
+        Ok(self.patterns(name)?.remove(0))
+    }
+
+    pub fn patterns(&self, name: &str) -> Result<Vec<Pattern>> {
         let q = self.quarter.max(1);
-        for k in 0..4 {
-            let corner = flat.a[k + 1];
-            for point in k * q..=(k + 1) * q {
-                p.line(LineKind::Mark, vec![corner, flat.b[point]]);
+        let pieces = self.pieces();
+        let mut out = Vec::new();
+        for (n, &(from, to)) in pieces.iter().enumerate() {
+            let (rect, circle, steps) = self.piece(from, to);
+            let flat = unfold(&rect, &circle, &steps)?;
+            let title = if pieces.len() > 1 {
+                format!("{name} {} of {}", n + 1, pieces.len())
+            } else {
+                name.to_string()
+            };
+            let mut p = Pattern::new(title.clone(), flat.outline());
+            let lead = usize::from(self.seam == Seam::Side);
+            for k in 0..to - from {
+                let corner = flat.a[k + lead];
+                for point in k * q..=(k + 1) * q {
+                    p.line(LineKind::Mark, vec![corner, flat.b[point]]);
+                }
             }
+            let middle = flat.b.len() / 2;
+            let mid = flat.a[flat.a.len() / 2].lerp(flat.b[middle], 0.5);
+            p.label(p2(mid.x, mid.y), title);
+            p.to_origin();
+            out.push(p);
         }
-        let mid = flat.a[2].lerp(flat.b[2 * q], 0.5);
-        p.label(p2(mid.x, mid.y), name);
-        p.to_origin();
-        Ok(p)
+        Ok(out)
+    }
+
+    /// The true lengths as the shop lays them out: one row per line of each fan.
+    pub fn table(&self) -> String {
+        let mut s = String::from("corner  point  true length\n");
+        for e in self.elements() {
+            s.push_str(&format!(
+                "{:>6}  {:>5}  {:>11.1}\n",
+                e.corner, e.point, e.length
+            ));
+        }
+        s.push_str(&format!("seam          {:>11.1}\n", self.seam_length()));
+        s
     }
 }
