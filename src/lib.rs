@@ -8,6 +8,7 @@ pub mod bend;
 pub mod brake;
 pub mod cone;
 pub mod cylinder;
+pub mod elbow;
 pub mod error;
 pub mod gauge;
 pub mod geom;
