@@ -1,14 +1,24 @@
 //! The one error type of the crate.
 
-use std::fmt;
+use thiserror::Error;
 
 /// Everything that can go wrong while reading a dimension or laying out a part.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Error)]
 pub enum Error {
     /// A value could not be read, such as a length written as `12xx`.
+    #[error("cannot read {what} from {text:?}")]
     Parse { what: &'static str, text: String },
     /// A value was read but cannot be used, such as a negative thickness.
+    #[error("{what}: {reason}")]
     Invalid { what: &'static str, reason: String },
+    /// Something went wrong with one part of a job; the part is named so the
+    /// drawing can be found.
+    #[error("part {part:?}: {source}")]
+    Part {
+        part: String,
+        #[source]
+        source: Box<Error>,
+    },
 }
 
 impl Error {
@@ -25,17 +35,37 @@ impl Error {
             reason: reason.into(),
         }
     }
-}
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// Name the part this error belongs to. An error already naming a part
+    /// keeps its own name, the innermost being the most useful.
+    pub fn in_part(self, part: impl Into<String>) -> Self {
         match self {
-            Error::Parse { what, text } => write!(f, "cannot read {what} from {text:?}"),
-            Error::Invalid { what, reason } => write!(f, "{what}: {reason}"),
+            e @ Error::Part { .. } => e,
+            e => Error::Part {
+                part: part.into(),
+                source: Box::new(e),
+            },
+        }
+    }
+
+    /// The error under any part names.
+    pub fn root(&self) -> &Error {
+        match self {
+            Error::Part { source, .. } => source.root(),
+            e => e,
         }
     }
 }
 
-impl std::error::Error for Error {}
-
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// Name the part on the error of a result.
+pub trait PartContext<T> {
+    fn part(self, name: &str) -> Result<T>;
+}
+
+impl<T> PartContext<T> for Result<T> {
+    fn part(self, name: &str) -> Result<T> {
+        self.map_err(|e| e.in_part(name))
+    }
+}

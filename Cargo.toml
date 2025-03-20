@@ -6,3 +6,6 @@ rust-version = "1.84"
 description = "Flat patterns for sheet metal work: bends, cones, transitions, elbows and branches"
 license = "MIT"
 publish = false
+
+[dependencies]
+thiserror = "2.0.11"
