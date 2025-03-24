@@ -8,4 +8,6 @@ license = "MIT"
 publish = false
 
 [dependencies]
+serde = { version = "1.0.217", features = ["derive"] }
 thiserror = "2.0.11"
+toml = "0.8.20"

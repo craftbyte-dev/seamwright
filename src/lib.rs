@@ -16,6 +16,7 @@ pub mod material;
 pub mod oblique;
 pub mod pattern;
 pub mod profile;
+pub mod spec;
 pub mod svg;
 pub mod transition;
 pub mod unfold;
