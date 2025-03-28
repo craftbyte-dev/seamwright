@@ -1,0 +1,121 @@
+use seamwright::bend::Bend;
+use seamwright::pattern::LineKind;
+use seamwright::spec::Job;
+use std::f64::consts::PI;
+
+fn near(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol
+}
+
+fn job(parts: &str) -> Job {
+    Job::parse(&format!(
+        "[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n{parts}"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn a_cylinder_on_the_mean_line() {
+    let j = job("[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 199\nheight = 300\nquantity = 3\n");
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0].quantity, 3);
+    assert_eq!(p[0].part, "pipe");
+    // An inside diameter of 199 in 1 mm sheet rolls on a mean diameter of 200.
+    assert!(near(p[0].pattern.bounds().width(), 200.0 * PI, 1e-9));
+}
+
+#[test]
+fn outside_and_mean_faces() {
+    let outside = Job::parse(
+        "[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\nfaces = \"outside\"\n[[part]]\nkind = \"cylinder\"\ndiameter = 201\nheight = 10\n",
+    )
+    .unwrap();
+    let w = outside.pieces().unwrap()[0].pattern.bounds().width();
+    assert!(near(w, 200.0 * PI, 1e-9));
+}
+
+#[test]
+fn elbow_gores_multiply_by_quantity() {
+    let j = job("[[part]]\nname = \"bend\"\nkind = \"elbow\"\ndiameter = 199\nradius = 300\npieces = 4\nquantity = 2\n");
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 2);
+    assert_eq!((p[0].quantity, p[1].quantity), (4, 4));
+    assert_eq!(p[0].pattern.name, "bend end");
+}
+
+#[test]
+fn cones_and_transitions_in_pieces() {
+    let j = job(concat!(
+        "[[part]]\nname = \"bin\"\nkind = \"cone\"\nbase = 999\ntop = 399\nheight = 500\npieces = 2\n",
+        "[[part]]\nname = \"hood\"\nkind = \"transition\"\nwidth = 599\nlength = 399\ndiameter = 249\nheight = 300\nhalves = true\nseam = \"corner\"\n",
+        "[[part]]\nname = \"point\"\nkind = \"cone\"\nbase = 299\nheight = 300\n",
+        "[[part]]\nname = \"lean\"\nkind = \"oblique\"\nbase = 299\ntop = 99\nheight = 300\noffset = [50, 0]\n",
+    ));
+    let p = j.pieces().unwrap();
+    let names: Vec<_> = p.iter().map(|x| x.pattern.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "bin 1 of 2",
+            "bin 2 of 2",
+            "hood 1 of 2",
+            "hood 2 of 2",
+            "point",
+            "lean"
+        ]
+    );
+}
+
+#[test]
+fn a_profile_blank_with_bend_lines() {
+    let j = job("[[part]]\nname = \"channel\"\nkind = \"profile\"\nprofile = \"25 90 50 -90 25\"\nlength = 1000\nradius = 1\n");
+    let p = &j.pieces().unwrap()[0].pattern;
+    let k = j.k_at(1.0);
+    assert_eq!(k, 0.43);
+    let one = Bend::new(90.0, 1.0, 1.0, k).unwrap();
+    assert!(near(
+        p.bounds().width(),
+        100.0 - 2.0 * one.deduction(),
+        1e-9
+    ));
+    assert!(near(p.bounds().height(), 1000.0, 1e-9));
+    let bends: Vec<_> = p
+        .lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Bend)
+        .collect();
+    assert_eq!(bends.len(), 2);
+    assert_eq!(p.labels[0].text, "UP 90");
+    assert_eq!(p.labels[1].text, "DN 90");
+}
+
+#[test]
+fn the_job_k_factor_and_radius() {
+    let j = Job::parse(
+        "[job]\nname = \"t\"\nmaterial = \"stainless\"\nthickness = 2\nk = 0.4\n[[part]]\nkind = \"profile\"\nprofile = \"30 90 30\"\nlength = 100\n",
+    )
+    .unwrap();
+    assert_eq!(j.k_at(0.1), 0.4);
+    assert_eq!(j.default_radius(), 2.0);
+    let w = j.pieces().unwrap()[0].pattern.bounds().width();
+    let one = Bend::new(90.0, 2.0, 2.0, 0.4).unwrap();
+    assert!(near(w, 60.0 - one.deduction(), 1e-9));
+}
+
+#[test]
+fn errors_carry_the_part_name() {
+    let j =
+        job("[[part]]\nname = \"short\"\nkind = \"profile\"\nprofile = \"1 90 50\"\nlength = 10\n");
+    let e = j.pieces().unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "part \"short\": profile: leg 1 is 1 long but its bends take 2.000 of it"
+    );
+    let j = job("[[part]]\nname = \"tight\"\nkind = \"elbow\"\ndiameter = 299\nradius = 100\n");
+    assert!(j
+        .pieces()
+        .unwrap_err()
+        .to_string()
+        .starts_with("part \"tight\": elbow: the bend radius"));
+}

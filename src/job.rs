@@ -1,0 +1,162 @@
+//! Turning a job into patterns: every part brought to the mean line of the
+//! sheet and laid out flat.
+
+use crate::cone::Cone;
+use crate::cylinder::{Cut, Cylinder};
+use crate::elbow::Elbow;
+use crate::error::{PartContext, Result};
+use crate::geom::p2;
+use crate::oblique::Oblique;
+use crate::pattern::{LineKind, Pattern};
+use crate::profile::{Dimensions, Profile};
+use crate::spec::{Job, Kind, Part};
+use crate::transition::{RectToRound, Seam};
+
+/// A pattern to cut, and how many of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    /// The part the piece belongs to.
+    pub part: String,
+    pub pattern: Pattern,
+    pub quantity: usize,
+}
+
+impl Job {
+    /// The K factor the job bends to at an inside radius.
+    pub fn k_at(&self, radius: f64) -> f64 {
+        self.k
+            .unwrap_or_else(|| self.material.k_factor(radius, self.thickness))
+    }
+
+    /// The inside radius of a brake bend when a part names none: the
+    /// smallest the material takes without cracking.
+    pub fn default_radius(&self) -> f64 {
+        self.material.min_radius * self.thickness
+    }
+
+    fn mean(&self, size: f64) -> f64 {
+        self.faces.to_mean(size, self.thickness)
+    }
+
+    /// Lay out one part.
+    pub fn part_pieces(&self, part: &Part) -> Result<Vec<Piece>> {
+        let name = part.name.as_str();
+        let piece = |pattern: Pattern, each: usize| Piece {
+            part: part.name.clone(),
+            pattern,
+            quantity: each * part.quantity,
+        };
+        let pieces = match &part.kind {
+            Kind::Cylinder {
+                diameter,
+                height,
+                tilt,
+            } => {
+                let c = Cylinder::new(
+                    self.mean(*diameter),
+                    Cut::square(0.0),
+                    Cut {
+                        height: *height,
+                        tilt: *tilt,
+                    },
+                )?;
+                vec![piece(c.pattern(name), 1)]
+            }
+            Kind::Cone {
+                base,
+                top,
+                height,
+                pieces,
+            } => {
+                let top = if *top > 0.0 { self.mean(*top) } else { 0.0 };
+                let mut c = Cone::new(self.mean(*base), top, *height)?;
+                c.pieces = *pieces;
+                c.patterns(name).into_iter().map(|p| piece(p, 1)).collect()
+            }
+            Kind::Oblique {
+                base,
+                top,
+                height,
+                offset,
+            } => {
+                let top = if *top > 0.0 { self.mean(*top) } else { 0.0 };
+                let o = Oblique::new(self.mean(*base), top, *height, *offset)?;
+                vec![piece(o.pattern(name)?, 1)]
+            }
+            Kind::Transition {
+                width,
+                length,
+                diameter,
+                height,
+                offset,
+                corner_seam,
+                halves,
+            } => {
+                let mut t = RectToRound::new(
+                    self.mean(*width),
+                    self.mean(*length),
+                    self.mean(*diameter),
+                    *height,
+                )?;
+                t.offset = *offset;
+                t.halves = *halves;
+                if *corner_seam {
+                    t.seam = Seam::Corner;
+                }
+                t.patterns(name)?.into_iter().map(|p| piece(p, 1)).collect()
+            }
+            Kind::Elbow {
+                diameter,
+                radius,
+                angle,
+                pieces,
+                tangent,
+            } => {
+                let mut e = Elbow::new(self.mean(*diameter), *radius, *angle, *pieces)?;
+                e.tangent = *tangent;
+                e.gores(name)?
+                    .into_iter()
+                    .map(|g| piece(g.pattern, g.quantity))
+                    .collect()
+            }
+            Kind::Profile {
+                profile,
+                length,
+                radius,
+                inside,
+            } => {
+                let prof = Profile::parse(profile)?;
+                let r = radius.unwrap_or_else(|| self.default_radius());
+                let dims = if *inside {
+                    Dimensions::Inside
+                } else {
+                    Dimensions::Outside
+                };
+                let blank = prof.blank(r, self.thickness, dims, |r| self.k_at(r))?;
+                let mut p = Pattern::rectangle(name, blank.length, *length);
+                for b in &blank.bends {
+                    p.line(
+                        LineKind::Bend,
+                        vec![p2(b.center, 0.0), p2(b.center, *length)],
+                    );
+                    let way = if b.up { "UP" } else { "DN" };
+                    p.label(
+                        p2(b.center, *length / 2.0),
+                        format!("{way} {}", crate::svg::num(b.angle)),
+                    );
+                }
+                vec![piece(p, 1)]
+            }
+        };
+        Ok(pieces)
+    }
+
+    /// Lay out every part of the job.
+    pub fn pieces(&self) -> Result<Vec<Piece>> {
+        let mut out = Vec::new();
+        for part in &self.parts {
+            out.extend(self.part_pieces(part).part(&part.name)?);
+        }
+        Ok(out)
+    }
+}
