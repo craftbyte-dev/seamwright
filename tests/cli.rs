@@ -1,0 +1,211 @@
+mod common;
+
+use common::{run, scratch};
+use seamwright::cli::{slug, FAILED, OK, USAGE};
+
+#[test]
+fn help_and_version() {
+    let r = run(&["--help"]);
+    assert_eq!(r.code, OK);
+    assert!(
+        r.out.contains("Flat patterns for sheet metal work"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.contains("profile"));
+    let r = run(&["--version"]);
+    assert_eq!(r.code, OK);
+    assert!(r.out.starts_with("seamwright "));
+    let r = run(&["fold"]);
+    assert_eq!(r.code, USAGE);
+    assert!(r.err.contains("unrecognized subcommand"), "{}", r.err);
+    assert_eq!(run(&[]).code, USAGE);
+}
+
+#[test]
+fn one_bend() {
+    let r = run(&[
+        "bend",
+        "--angle",
+        "90",
+        "--radius",
+        "2",
+        "--thickness",
+        "2",
+        "--k",
+        "0.5",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    let want = "\
+bend 90 deg, inside radius 2, thickness 2, K 0.5
+allowance        4.712 mm
+outside setback  4 mm
+inside setback   2 mm
+deduction        3.288 mm
+";
+    assert_eq!(r.out, want);
+}
+
+#[test]
+fn one_bend_in_inches_with_the_material_k() {
+    let r = run(&[
+        "bend",
+        "--angle",
+        "90",
+        "--radius",
+        "1/16",
+        "--thickness",
+        "0.0598",
+        "--units",
+        "in",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(
+        r.out
+            .starts_with("bend 90 deg, inside radius 0.0625, thickness 0.0598, K 0.43\n"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.contains(" in\n"));
+}
+
+#[test]
+fn bend_errors() {
+    let r = run(&[
+        "bend",
+        "--angle",
+        "190",
+        "--radius",
+        "2",
+        "--thickness",
+        "2",
+    ]);
+    assert_eq!(r.code, FAILED);
+    assert_eq!(
+        r.err,
+        "seamwright: bend angle: 190 is not between 0 and 180 degrees\n"
+    );
+    let r = run(&[
+        "bend",
+        "--angle",
+        "90",
+        "--radius",
+        "2",
+        "--thickness",
+        "2",
+        "--material",
+        "wood",
+    ]);
+    assert_eq!(r.err, "seamwright: cannot read material from \"wood\"\n");
+    let r = run(&["bend", "--angle", "90", "--radius", "2"]);
+    assert_eq!(r.code, USAGE);
+}
+
+#[test]
+fn gauge_tables() {
+    let r = run(&["gauges", "galvanized", "--units", "in"]);
+    assert_eq!(r.code, OK);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], "gauge  in");
+    assert!(lines.contains(&"   16  0.0635"), "{lines:?}");
+    assert_eq!(lines.len(), 24);
+    let r = run(&["gauges", "msg"]);
+    assert!(r.out.contains("   10  3.4163\n"), "{}", r.out);
+    assert_eq!(run(&["gauges", "imperial"]).code, FAILED);
+}
+
+#[test]
+fn a_profile_on_the_command_line() {
+    let r = run(&[
+        "profile",
+        "25 90 50 -90 25",
+        "--radius",
+        "1",
+        "--thickness",
+        "1",
+        "--k",
+        "0.5",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], "blank 96.712 mm long");
+    assert_eq!(lines[1], "bend 1  UP 90  at 24.178  from 23 to 25.356");
+    assert_eq!(lines[2], "bend 2  DN 90  at 72.534  from 71.356 to 73.712");
+    let r = run(&[
+        "profile",
+        "1 90 2 90 1",
+        "--radius",
+        "1/32",
+        "--thickness",
+        "0.03",
+        "--units",
+        "in",
+        "--inside",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(r.out.starts_with("blank 4."), "{}", r.out);
+    let r = run(&["profile", "25 90", "--radius", "1", "--thickness", "1"]);
+    assert_eq!(r.code, FAILED);
+    let r = run(&["profile", "25x 90 25", "--radius", "1", "--thickness", "1"]);
+    assert_eq!(r.err, "seamwright: cannot read length from \"25x\"\n");
+}
+
+const JOB: &str = r#"
+[job]
+name = "test"
+material = "galvanized"
+gauge = 24
+
+[[part]]
+name = "Hood"
+kind = "transition"
+width = 300
+length = 300
+diameter = 150
+height = 200
+halves = true
+
+[[part]]
+name = "pipe"
+kind = "cylinder"
+diameter = 150
+height = 500
+quantity = 4
+"#;
+
+#[test]
+fn drawing_a_job() {
+    let dir = scratch("drawing_a_job");
+    let spec = dir.join("job.toml");
+    std::fs::write(&spec, JOB).unwrap();
+    let out = dir.join("svg");
+    let r = run(&["draw", spec.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert_eq!(r.out.lines().count(), 3);
+    assert!(r.out.contains("pipe.svg (4 off)"), "{}", r.out);
+    let svg = std::fs::read_to_string(out.join("hood-1-of-2.svg")).unwrap();
+    assert!(svg.starts_with("<svg "));
+    let r = run(&["draw", spec.to_str().unwrap(), "--piece", "pipe"]);
+    assert_eq!(r.code, OK);
+    assert!(r.out.contains(r#"<g id="pipe">"#));
+    let r = run(&["draw", spec.to_str().unwrap(), "--piece", "lid"]);
+    assert_eq!(r.err, "seamwright: draw: no piece named \"lid\"\n");
+    let r = run(&["draw", spec.to_str().unwrap()]);
+    assert_eq!(r.code, FAILED);
+    assert!(r.err.contains("give --out FOLDER"));
+    let r = run(&[
+        "draw",
+        dir.join("missing.toml").to_str().unwrap(),
+        "-o",
+        "x",
+    ]);
+    assert_eq!(r.code, FAILED);
+    assert!(r.err.starts_with("seamwright: spec: "), "{}", r.err);
+}
+
+#[test]
+fn slugs() {
+    assert_eq!(slug("Hood 1 of 2"), "hood-1-of-2");
+    assert_eq!(slug("  elbow / end  "), "elbow-end");
+    assert_eq!(slug("***"), "piece");
+}

@@ -1,0 +1,277 @@
+//! The command line.
+
+use crate::bend::Bend;
+use crate::error::{Error, Result};
+use crate::gauge::GaugeSystem;
+use crate::material::Material;
+use crate::profile::{Dimensions, Profile};
+use crate::spec::Job;
+use crate::svg;
+use crate::units::{format_length, parse_angle, parse_length, Unit};
+use clap::{Parser, Subcommand};
+use std::io::Write;
+use std::path::PathBuf;
+
+pub const OK: i32 = 0;
+pub const FAILED: i32 = 1;
+pub const USAGE: i32 = 2;
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "seamwright",
+    version,
+    about = "Flat patterns for sheet metal work"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Work out the allowance, setbacks and deduction of one bend
+    Bend {
+        /// Bend angle, how far the sheet turns: 90 for a right angle
+        #[arg(long)]
+        angle: String,
+        /// Inside radius
+        #[arg(long)]
+        radius: String,
+        #[arg(long)]
+        thickness: String,
+        /// K factor; when left out, the material's rule of thumb
+        #[arg(long)]
+        k: Option<f64>,
+        #[arg(long, default_value = "mild-steel")]
+        material: String,
+        #[arg(long, default_value = "mm")]
+        units: String,
+    },
+    /// List the thickness of every gauge in a gauge system
+    Gauges {
+        /// msg, galvanized, us-standard or brown-sharpe
+        system: String,
+        #[arg(long, default_value = "mm")]
+        units: String,
+    },
+    /// Lay a brake profile out flat, such as "25 90 50 -90 25"
+    Profile {
+        profile: String,
+        #[arg(long)]
+        radius: String,
+        #[arg(long)]
+        thickness: String,
+        #[arg(long)]
+        k: Option<f64>,
+        #[arg(long, default_value = "mild-steel")]
+        material: String,
+        /// The legs are measured to the inside faces, not the outside
+        #[arg(long)]
+        inside: bool,
+        #[arg(long, default_value = "mm")]
+        units: String,
+    },
+    /// Draw the pieces of a job as SVG, full size
+    Draw {
+        spec: PathBuf,
+        /// Write one SVG per piece into this folder
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+        /// Write only the piece of this name to standard output
+        #[arg(long)]
+        piece: Option<String>,
+    },
+}
+
+/// Run the command line on `args`, the program name first, and give the exit code.
+pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let cli = match Cli::try_parse_from(args) {
+        Ok(c) => c,
+        Err(e) => {
+            use clap::error::ErrorKind;
+            let text = e.render().to_string();
+            return match e.kind() {
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
+                    let _ = write!(out, "{text}");
+                    OK
+                }
+                _ => {
+                    let _ = write!(err, "{text}");
+                    USAGE
+                }
+            };
+        }
+    };
+    match execute(cli.command, out) {
+        Ok(()) => OK,
+        Err(e) => {
+            let _ = writeln!(err, "seamwright: {e}");
+            FAILED
+        }
+    }
+}
+
+/// Decimals to print a length to: thousandths of a millimetre, or ten
+/// thousandths of an inch, which is how sheet is called up in each.
+pub fn places(unit: Unit) -> usize {
+    match unit {
+        Unit::Mm => 3,
+        Unit::Inch => 4,
+    }
+}
+
+fn io(e: std::io::Error) -> Error {
+    Error::invalid("output", e.to_string())
+}
+
+/// A file name made from a piece name: `Hood 1 of 2` becomes `hood-1-of-2`.
+pub fn slug(name: &str) -> String {
+    let mut s = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            s.push(c.to_ascii_lowercase());
+        } else if !s.ends_with('-') && !s.is_empty() {
+            s.push('-');
+        }
+    }
+    while s.ends_with('-') {
+        s.pop();
+    }
+    if s.is_empty() {
+        s.push_str("piece");
+    }
+    s
+}
+
+fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
+    match command {
+        Command::Bend {
+            angle,
+            radius,
+            thickness,
+            k,
+            material,
+            units,
+        } => {
+            let unit = Unit::from_name(&units)?;
+            let m = Material::by_name(&material)?;
+            let r = parse_length(&radius, unit)?;
+            let t = parse_length(&thickness, unit)?;
+            let k = k.unwrap_or_else(|| m.k_factor(r, t));
+            let b = Bend::new(parse_angle(&angle)?, r, t, k)?;
+            let f = |v: f64| format_length(v, unit, places(unit));
+            writeln!(
+                out,
+                "bend {} deg, inside radius {}, thickness {}, K {}",
+                svg::num(b.angle),
+                f(r),
+                f(t),
+                svg::num(k)
+            )
+            .map_err(io)?;
+            for (what, v) in [
+                ("allowance", b.allowance()),
+                ("outside setback", b.outside_setback()),
+                ("inside setback", b.inside_setback()),
+                ("deduction", b.deduction()),
+            ] {
+                writeln!(out, "{what:<16} {} {}", f(v), unit.name()).map_err(io)?;
+            }
+        }
+        Command::Gauges { system, units } => {
+            let unit = Unit::from_name(&units)?;
+            let sys = GaugeSystem::from_name(&system)?;
+            writeln!(out, "gauge  {}", unit.name()).map_err(io)?;
+            for g in sys.gauges() {
+                let t = sys.thickness(g)?;
+                writeln!(out, "{g:>5}  {}", format_length(t, unit, 4)).map_err(io)?;
+            }
+        }
+        Command::Profile {
+            profile,
+            radius,
+            thickness,
+            k,
+            material,
+            inside,
+            units,
+        } => {
+            let unit = Unit::from_name(&units)?;
+            let m = Material::by_name(&material)?;
+            let r = parse_length(&radius, unit)?;
+            let t = parse_length(&thickness, unit)?;
+            let scaled: Vec<String> = profile
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .filter(|w| !w.is_empty())
+                .enumerate()
+                .map(|(i, w)| {
+                    if i % 2 == 0 {
+                        parse_length(w, unit).map(|v| v.to_string())
+                    } else {
+                        Ok(w.to_string())
+                    }
+                })
+                .collect::<Result<_>>()?;
+            let p = Profile::parse(&scaled.join(" "))?;
+            let dims = if inside {
+                Dimensions::Inside
+            } else {
+                Dimensions::Outside
+            };
+            let blank = p.blank(r, t, dims, |r| k.unwrap_or_else(|| m.k_factor(r, t)))?;
+            let f = |v: f64| format_length(v, unit, places(unit));
+            writeln!(out, "blank {} {} long", f(blank.length), unit.name()).map_err(io)?;
+            for (i, b) in blank.bends.iter().enumerate() {
+                writeln!(
+                    out,
+                    "bend {}  {} {}  at {}  from {} to {}",
+                    i + 1,
+                    if b.up { "UP" } else { "DN" },
+                    svg::num(b.angle),
+                    f(b.center),
+                    f(b.start),
+                    f(b.end)
+                )
+                .map_err(io)?;
+            }
+        }
+        Command::Draw {
+            spec,
+            out: dir,
+            piece,
+        } => {
+            let text = std::fs::read_to_string(&spec)
+                .map_err(|e| Error::invalid("spec", format!("{}: {e}", spec.display())))?;
+            let job = Job::parse(&text)?;
+            let pieces = job.pieces()?;
+            match (dir, piece) {
+                (_, Some(name)) => {
+                    let p = pieces
+                        .iter()
+                        .find(|p| p.pattern.name == name)
+                        .ok_or_else(|| {
+                            Error::invalid("draw", format!("no piece named {name:?}"))
+                        })?;
+                    out.write_all(svg::pattern(&p.pattern).as_bytes())
+                        .map_err(io)?;
+                }
+                (Some(dir), None) => {
+                    std::fs::create_dir_all(&dir).map_err(io)?;
+                    for p in &pieces {
+                        let path = dir.join(format!("{}.svg", slug(&p.pattern.name)));
+                        std::fs::write(&path, svg::pattern(&p.pattern)).map_err(io)?;
+                        writeln!(out, "wrote {} ({} off)", path.display(), p.quantity)
+                            .map_err(io)?;
+                    }
+                }
+                (None, None) => {
+                    return Err(Error::invalid(
+                        "draw",
+                        "give --out FOLDER for every piece, or --piece NAME for one",
+                    ))
+                }
+            }
+        }
+    }
+    Ok(())
+}
