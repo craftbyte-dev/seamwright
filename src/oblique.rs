@@ -141,6 +141,12 @@ impl Oblique {
             outline.extend(flat.b.iter().rev());
         }
         let mut p = Pattern::new(name, outline);
+        let (na, nb) = (flat.a.len() - 1, flat.b.len() - 1);
+        p.name_strip(
+            (flat.a[0], flat.a[na]),
+            (flat.b[0], flat.b[nb]),
+            ["base", "seam end", "top", "seam start"],
+        );
         let n = flat.a.len() - 1;
         let every = (n / 12).max(1);
         for i in (every..n).step_by(every) {

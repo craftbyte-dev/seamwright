@@ -117,19 +117,24 @@ impl Cone {
         (0..pieces)
             .map(|k| {
                 let mut outline = arc(ro);
-                if ri > 0.0 {
+                let outer = (outline[0], outline[n]);
+                let inner_ends = if ri > 0.0 {
                     let mut inner = arc(ri);
+                    let ends = (inner[0], inner[n]);
                     inner.reverse();
                     outline.extend(inner);
+                    ends
                 } else {
                     outline.push(p2(0.0, 0.0));
-                }
+                    (p2(0.0, 0.0), p2(0.0, 0.0))
+                };
                 let piece = if pieces > 1 {
                     format!("{name} {} of {pieces}", k + 1)
                 } else {
                     name.to_string()
                 };
                 let mut p = Pattern::new(piece, outline);
+                p.name_strip(outer, inner_ends, ["base", "seam end", "top", "seam start"]);
                 for j in 1..4 {
                     let a = (90.0 - span / 2.0 + span * j as f64 / 4.0).to_radians();
                     let dir = p2(a.cos(), a.sin());

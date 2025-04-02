@@ -133,9 +133,11 @@ impl Cylinder {
             .rev()
             .map(|i| p2(r * along(i), self.top.at(r, start + along(i))))
             .collect();
+        let ends = ((lower[0], lower[n]), (upper[n], upper[0]));
         let mut outline = lower;
         outline.extend(upper);
         let mut p = Pattern::new(name, outline);
+        p.name_strip(ends.0, ends.1, ["bottom", "seam end", "top", "seam start"]);
         for quarter in 1..4 {
             let i = n * quarter / 4;
             let u = r * along(i);

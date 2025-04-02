@@ -195,6 +195,12 @@ impl RectToRound {
                 name.to_string()
             };
             let mut p = Pattern::new(title.clone(), flat.outline());
+            let (na, nb) = (flat.a.len() - 1, flat.b.len() - 1);
+            p.name_strip(
+                (flat.a[0], flat.a[na]),
+                (flat.b[0], flat.b[nb]),
+                ["rectangle", "seam end", "round", "seam start"],
+            );
             let lead = usize::from(self.seam == Seam::Side);
             for k in 0..to - from {
                 let corner = flat.a[k + lead];
