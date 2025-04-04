@@ -9,6 +9,7 @@ use crate::geom::p2;
 use crate::oblique::Oblique;
 use crate::pattern::{LineKind, Pattern};
 use crate::profile::{Dimensions, Profile};
+use crate::seam;
 use crate::spec::{Job, Kind, Part};
 use crate::transition::{RectToRound, Seam};
 
@@ -148,6 +149,15 @@ impl Job {
                 vec![piece(p, 1)]
             }
         };
+        let mut pieces = pieces;
+        for piece in &mut pieces {
+            if let Some(j) = part.joint {
+                seam::join(&mut piece.pattern, j, "seam start", "seam end")?;
+            }
+            for (edge, finish) in &part.edges {
+                seam::extend_edge(&mut piece.pattern, edge, finish.allowances().0)?;
+            }
+        }
         Ok(pieces)
     }
 

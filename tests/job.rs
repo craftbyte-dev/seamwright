@@ -119,3 +119,56 @@ fn errors_carry_the_part_name() {
         .to_string()
         .starts_with("part \"tight\": elbow: the bend radius"));
 }
+
+#[test]
+fn joints_and_edge_finishes() {
+    let plain =
+        job("[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 199\nheight = 300\n");
+    let seamed = job(concat!(
+        "[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 199\nheight = 300\n",
+        "joint = \"grooved 6\"\nedges = { top = \"flange 12\", bottom = \"wired 4\" }\n",
+    ));
+    assert_eq!(seamed.parts[0].edges.len(), 2);
+    assert_eq!(seamed.parts[0].edges[0].0, "bottom");
+    let a = plain.pieces().unwrap()[0].pattern.bounds();
+    let b = seamed.pieces().unwrap()[0].pattern.bounds();
+    assert!(near(b.width(), a.width() + 18.0, 1e-9));
+    assert!(near(b.height(), a.height() + 12.0 + 10.0, 1e-9));
+}
+
+#[test]
+fn elbow_gores_take_their_joints() {
+    let j = job(concat!(
+        "[[part]]\nname = \"bend\"\nkind = \"elbow\"\ndiameter = 199\nradius = 300\npieces = 3\n",
+        "joint = \"pittsburgh 8\"\nedges = { top = \"lap 10\" }\n",
+    ));
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 2);
+    for piece in &p {
+        let seams = piece
+            .pattern
+            .lines
+            .iter()
+            .filter(|l| l.kind == LineKind::Seam)
+            .count();
+        assert_eq!(seams, 3, "{}", piece.pattern.name);
+    }
+}
+
+#[test]
+fn bad_edges() {
+    let j = job("[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 99\nheight = 30\nedges = { side = \"hem 5\" }\n");
+    assert_eq!(
+        j.pieces().unwrap_err().to_string(),
+        "part \"pipe\": seam: pipe has no edge \"side\""
+    );
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"p\"\nkind = \"cylinder\"\ndiameter = 99\nheight = 30\njoint = \"lap 5\"\nedges = { \"seam end\" = \"hem 5\" }\n").unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "part \"p\": part: the seam end edge already takes the joint"
+    );
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"p\"\nkind = \"profile\"\nprofile = \"10\"\nlength = 30\njoint = \"lap 5\"\n").unwrap_err();
+    assert_eq!(e.to_string(), "part \"p\": part: a profile has no joint");
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"p\"\nkind = \"cone\"\nbase = 9\nheight = 9\njoint = \"glue 5\"\n").unwrap_err();
+    assert_eq!(e.to_string(), "part \"p\": cannot read seam from \"glue\"");
+}

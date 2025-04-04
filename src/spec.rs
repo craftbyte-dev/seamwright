@@ -16,6 +16,9 @@
 //! height = 300
 //! ```
 //!
+//! A part may close with a `joint = "grooved 6"` on its seam edges, and take
+//! finishes on its other edges with `edges = { top = "wired 3", base = "flange 12" }`.
+//!
 //! A length may be a number, in the job's units, or a string such as
 //! `"1-1/2in"`. Sizes are taken to the inside of the sheet unless the job says
 //! `faces = "outside"` or `"mean"`.
@@ -23,6 +26,7 @@
 use crate::error::{Error, PartContext, Result};
 use crate::geom::{p2, P2};
 use crate::material::Material;
+use crate::seam::Seam;
 use crate::units::{parse_angle, parse_length, Unit};
 use serde::Deserialize;
 
@@ -80,6 +84,8 @@ struct RawPart {
     halves: Option<bool>,
     profile: Option<String>,
     dimensions: Option<String>,
+    joint: Option<String>,
+    edges: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// Which face of the sheet the sizes of a job are measured to.
@@ -149,6 +155,10 @@ pub struct Part {
     pub name: String,
     pub quantity: usize,
     pub kind: Kind,
+    /// The seam that closes the part, on its two seam edges.
+    pub joint: Option<Seam>,
+    /// Finishes and joints on other edges, by edge name, in name order.
+    pub edges: Vec<(String, Seam)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -166,18 +176,29 @@ pub struct Job {
 
 /// The fields each kind of part takes beyond its name, kind and quantity.
 const FIELDS: [(&str, &[&str]); 6] = [
-    ("cylinder", &["diameter", "height", "tilt"]),
-    ("cone", &["base", "top", "height", "pieces"]),
-    ("oblique", &["base", "top", "height", "offset"]),
+    (
+        "cylinder",
+        &["diameter", "height", "tilt", "joint", "edges"],
+    ),
+    (
+        "cone",
+        &["base", "top", "height", "pieces", "joint", "edges"],
+    ),
+    (
+        "oblique",
+        &["base", "top", "height", "offset", "joint", "edges"],
+    ),
     (
         "transition",
         &[
-            "width", "length", "diameter", "height", "offset", "seam", "halves",
+            "width", "length", "diameter", "height", "offset", "seam", "halves", "joint", "edges",
         ],
     ),
     (
         "elbow",
-        &["diameter", "radius", "angle", "pieces", "tangent"],
+        &[
+            "diameter", "radius", "angle", "pieces", "tangent", "joint", "edges",
+        ],
     ),
     ("profile", &["profile", "length", "radius", "dimensions"]),
 ];
@@ -206,6 +227,8 @@ impl RawPart {
         note("halves", self.halves.is_some());
         note("profile", self.profile.is_some());
         note("dimensions", self.dimensions.is_some());
+        note("joint", self.joint.is_some());
+        note("edges", self.edges.is_some());
         out
     }
 }
@@ -263,7 +286,15 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             )
         })?;
     if let Some(f) = raw.given().into_iter().find(|f| !allowed.contains(f)) {
-        return Err(Error::invalid("part", format!("a {} has no {f}", raw.kind)));
+        let article = if raw.kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
+            "an"
+        } else {
+            "a"
+        };
+        return Err(Error::invalid(
+            "part",
+            format!("{article} {} has no {f}", raw.kind),
+        ));
     }
     let count = |v: Option<u32>, default: u32| v.unwrap_or(default) as usize;
     let kind = match raw.kind.as_str() {
@@ -322,6 +353,21 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
     if quantity == 0 {
         return Err(Error::invalid("part", "quantity must be at least one"));
     }
+    let joint = raw
+        .joint
+        .as_deref()
+        .map(|j| Seam::parse(j, r.unit))
+        .transpose()?;
+    let mut edges = Vec::new();
+    for (edge, text) in raw.edges.iter().flatten() {
+        if edge.starts_with("seam ") && joint.is_some() {
+            return Err(Error::invalid(
+                "part",
+                format!("the {edge} edge already takes the joint"),
+            ));
+        }
+        edges.push((edge.clone(), Seam::parse(text, r.unit)?));
+    }
     Ok(Part {
         name: raw
             .name
@@ -329,6 +375,8 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             .unwrap_or_else(|| format!("{} {}", raw.kind, index + 1)),
         quantity,
         kind,
+        joint,
+        edges,
     })
 }
 

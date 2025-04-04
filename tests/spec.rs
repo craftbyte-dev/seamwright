@@ -262,3 +262,15 @@ fn a_job_with_no_parts_reads() {
     assert!(job.parts.is_empty());
     assert_eq!(job.material.name, "mild-steel");
 }
+
+#[test]
+fn the_article_fits_the_kind() {
+    assert_eq!(
+        error(&format!("{HEAD}[[part]]\nname = \"e\"\nkind = \"elbow\"\ndiameter = 1\nradius = 2\nprofile = \"1\"\n")),
+        "part \"e\": part: an elbow has no profile"
+    );
+    assert_eq!(
+        error(&format!("{HEAD}[[part]]\nname = \"o\"\nkind = \"oblique\"\nbase = 1\nheight = 2\nhalves = true\n")),
+        "part \"o\": part: an oblique has no halves"
+    );
+}
