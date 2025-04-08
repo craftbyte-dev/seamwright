@@ -86,6 +86,8 @@ struct RawPart {
     dimensions: Option<String>,
     joint: Option<String>,
     edges: Option<std::collections::BTreeMap<String, String>>,
+    main: Option<Value>,
+    eccentric: Option<Value>,
 }
 
 /// Which face of the sheet the sizes of a job are measured to.
@@ -142,6 +144,13 @@ pub enum Kind {
         pieces: usize,
         tangent: f64,
     },
+    Branch {
+        main: f64,
+        diameter: f64,
+        angle: f64,
+        eccentric: f64,
+        length: f64,
+    },
     Profile {
         profile: String,
         length: f64,
@@ -175,7 +184,7 @@ pub struct Job {
 }
 
 /// The fields each kind of part takes beyond its name, kind and quantity.
-const FIELDS: [(&str, &[&str]); 6] = [
+const FIELDS: [(&str, &[&str]); 7] = [
     (
         "cylinder",
         &["diameter", "height", "tilt", "joint", "edges"],
@@ -198,6 +207,18 @@ const FIELDS: [(&str, &[&str]); 6] = [
         "elbow",
         &[
             "diameter", "radius", "angle", "pieces", "tangent", "joint", "edges",
+        ],
+    ),
+    (
+        "branch",
+        &[
+            "main",
+            "diameter",
+            "angle",
+            "eccentric",
+            "length",
+            "joint",
+            "edges",
         ],
     ),
     ("profile", &["profile", "length", "radius", "dimensions"]),
@@ -229,6 +250,8 @@ impl RawPart {
         note("dimensions", self.dimensions.is_some());
         note("joint", self.joint.is_some());
         note("edges", self.edges.is_some());
+        note("main", self.main.is_some());
+        note("eccentric", self.eccentric.is_some());
         out
     }
 }
@@ -334,6 +357,13 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             angle: r.angle(&raw.angle, Some(90.0))?,
             pieces: count(raw.pieces, 5),
             tangent: r.or(&raw.tangent, 0.0)?,
+        },
+        "branch" => Kind::Branch {
+            main: r.need("main", &raw.main)?,
+            diameter: r.need("diameter", &raw.diameter)?,
+            angle: r.angle(&raw.angle, Some(90.0))?,
+            eccentric: r.or(&raw.eccentric, 0.0)?,
+            length: r.need("length", &raw.length)?,
         },
         _ => Kind::Profile {
             profile: raw

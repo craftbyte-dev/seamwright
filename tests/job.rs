@@ -172,3 +172,44 @@ fn bad_edges() {
     let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"p\"\nkind = \"cone\"\nbase = 9\nheight = 9\njoint = \"glue 5\"\n").unwrap_err();
     assert_eq!(e.to_string(), "part \"p\": cannot read seam from \"glue\"");
 }
+
+#[test]
+fn a_branch_and_its_hole() {
+    let j = job(concat!(
+        "[[part]]\nname = \"take off\"\nkind = \"branch\"\nmain = 299\ndiameter = 149\nlength = 300\n",
+        "eccentric = 25\nangle = 60\nquantity = 2\njoint = \"lap 10\"\nedges = { foot = \"flange 8\" }\n",
+    ));
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[0].pattern.name, "take off");
+    assert_eq!(p[1].pattern.name, "take off hole");
+    assert!(!p[0].template && p[1].template);
+    assert_eq!((p[0].quantity, p[1].quantity), (2, 2));
+    // Allowances go on the branch, never on the template.
+    assert!(p[1].pattern.lines.iter().all(|l| l.kind != LineKind::Seam));
+    let seams = p[0]
+        .pattern
+        .lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Seam)
+        .count();
+    assert_eq!(seams, 2);
+    match j.parts[0].kind {
+        seamwright::spec::Kind::Branch {
+            eccentric, angle, ..
+        } => {
+            assert_eq!((eccentric, angle), (25.0, 60.0));
+        }
+        ref other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_branch_too_wide_for_its_main() {
+    let j = job("[[part]]\nname = \"t\"\nkind = \"branch\"\nmain = 149\ndiameter = 149\neccentric = 20\nlength = 300\n");
+    assert!(j
+        .pieces()
+        .unwrap_err()
+        .to_string()
+        .contains("runs off the side of the main"));
+}

@@ -1,6 +1,7 @@
 //! Turning a job into patterns: every part brought to the mean line of the
 //! sheet and laid out flat.
 
+use crate::branch::Branch;
 use crate::cone::Cone;
 use crate::cylinder::{Cut, Cylinder};
 use crate::elbow::Elbow;
@@ -20,6 +21,9 @@ pub struct Piece {
     pub part: String,
     pub pattern: Pattern,
     pub quantity: usize,
+    /// A marking template, such as the hole for a branch, laid on the work
+    /// rather than cut from stock.
+    pub template: bool,
 }
 
 impl Job {
@@ -46,6 +50,7 @@ impl Job {
             part: part.name.clone(),
             pattern,
             quantity: each * part.quantity,
+            template: false,
         };
         let pieces = match &part.kind {
             Kind::Cylinder {
@@ -120,6 +125,20 @@ impl Job {
                     .map(|g| piece(g.pattern, g.quantity))
                     .collect()
             }
+            Kind::Branch {
+                main,
+                diameter,
+                angle,
+                eccentric,
+                length,
+            } => {
+                let mut b = Branch::new(self.mean(*main), self.mean(*diameter), *angle, *length)?;
+                b.offset = *eccentric;
+                b.validate()?;
+                let mut hole = piece(b.hole(&format!("{name} hole")), 1);
+                hole.template = true;
+                vec![piece(b.branch_pattern(name), 1), hole]
+            }
             Kind::Profile {
                 profile,
                 length,
@@ -150,7 +169,7 @@ impl Job {
             }
         };
         let mut pieces = pieces;
-        for piece in &mut pieces {
+        for piece in pieces.iter_mut().filter(|p| !p.template) {
             if let Some(j) = part.joint {
                 seam::join(&mut piece.pattern, j, "seam start", "seam end")?;
             }
