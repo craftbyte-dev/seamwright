@@ -188,6 +188,39 @@ fn drawing_a_job() {
     let r = run(&["draw", spec.to_str().unwrap(), "--piece", "pipe"]);
     assert_eq!(r.code, OK);
     assert!(r.out.contains(r#"<g id="pipe">"#));
+    let r = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--format",
+        "dxf",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(r.out.starts_with("  0\nSECTION\n") && r.out.ends_with("EOF\n"));
+    let dxf = dir.join("dxf");
+    let r = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "-o",
+        dxf.to_str().unwrap(),
+        "--format",
+        "dxf",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(dxf.join("hood-2-of-2.dxf").exists());
+    let r = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--format",
+        "pdf",
+    ]);
+    assert_eq!(
+        r.err,
+        "seamwright: cannot read drawing format from \"pdf\"\n"
+    );
     let r = run(&["draw", spec.to_str().unwrap(), "--piece", "lid"]);
     assert_eq!(r.err, "seamwright: draw: no piece named \"lid\"\n");
     let r = run(&["draw", spec.to_str().unwrap()]);

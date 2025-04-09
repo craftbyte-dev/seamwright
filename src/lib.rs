@@ -10,6 +10,7 @@ pub mod branch;
 pub mod cli;
 pub mod cone;
 pub mod cylinder;
+pub mod dxf;
 pub mod elbow;
 pub mod error;
 pub mod gauge;

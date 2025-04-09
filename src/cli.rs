@@ -80,6 +80,9 @@ enum Command {
         /// Write only the piece of this name to standard output
         #[arg(long)]
         piece: Option<String>,
+        /// svg to look at and print, or dxf for a cutting table
+        #[arg(long, default_value = "svg")]
+        format: String,
     },
 }
 
@@ -239,7 +242,13 @@ fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
             spec,
             out: dir,
             piece,
+            format,
         } => {
+            let draw: fn(&crate::pattern::Pattern) -> String = match format.as_str() {
+                "svg" => svg::pattern,
+                "dxf" => crate::dxf::pattern,
+                other => return Err(Error::parse("drawing format", other)),
+            };
             let text = std::fs::read_to_string(&spec)
                 .map_err(|e| Error::invalid("spec", format!("{}: {e}", spec.display())))?;
             let job = Job::parse(&text)?;
@@ -252,14 +261,13 @@ fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
                         .ok_or_else(|| {
                             Error::invalid("draw", format!("no piece named {name:?}"))
                         })?;
-                    out.write_all(svg::pattern(&p.pattern).as_bytes())
-                        .map_err(io)?;
+                    out.write_all(draw(&p.pattern).as_bytes()).map_err(io)?;
                 }
                 (Some(dir), None) => {
                     std::fs::create_dir_all(&dir).map_err(io)?;
                     for p in &pieces {
-                        let path = dir.join(format!("{}.svg", slug(&p.pattern.name)));
-                        std::fs::write(&path, svg::pattern(&p.pattern)).map_err(io)?;
+                        let path = dir.join(format!("{}.{}", slug(&p.pattern.name), format));
+                        std::fs::write(&path, draw(&p.pattern)).map_err(io)?;
                         writeln!(out, "wrote {} ({} off)", path.display(), p.quantity)
                             .map_err(io)?;
                     }
