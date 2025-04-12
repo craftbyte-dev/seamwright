@@ -20,6 +20,7 @@ pub mod material;
 pub mod oblique;
 pub mod pattern;
 pub mod profile;
+pub mod report;
 pub mod seam;
 pub mod spec;
 pub mod svg;

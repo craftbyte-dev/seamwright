@@ -5,6 +5,7 @@ use crate::error::{Error, Result};
 use crate::gauge::GaugeSystem;
 use crate::material::Material;
 use crate::profile::{Dimensions, Profile};
+use crate::report;
 use crate::spec::Job;
 use crate::svg;
 use crate::units::{format_length, parse_angle, parse_length, Unit};
@@ -70,6 +71,13 @@ enum Command {
         inside: bool,
         #[arg(long, default_value = "mm")]
         units: String,
+    },
+    /// Print the cut list of a job: every piece, its blank, area, cut and weight
+    List {
+        spec: PathBuf,
+        /// text to read, or csv for a spreadsheet
+        #[arg(long, default_value = "text")]
+        format: String,
     },
     /// Draw the pieces of a job as SVG, full size
     Draw {
@@ -144,6 +152,12 @@ pub fn slug(name: &str) -> String {
         s.push_str("piece");
     }
     s
+}
+
+fn read_job(path: &std::path::Path) -> Result<Job> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| Error::invalid("spec", format!("{}: {e}", path.display())))?;
+    Job::parse(&text)
 }
 
 fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
@@ -238,6 +252,16 @@ fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
                 .map_err(io)?;
             }
         }
+        Command::List { spec, format } => {
+            let job = read_job(&spec)?;
+            let rows = report::rows(&job, &job.pieces()?);
+            let text = match format.as_str() {
+                "text" => report::text(&job, &rows),
+                "csv" => report::csv(&rows),
+                other => return Err(Error::parse("list format", other)),
+            };
+            out.write_all(text.as_bytes()).map_err(io)?;
+        }
         Command::Draw {
             spec,
             out: dir,
@@ -249,9 +273,7 @@ fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
                 "dxf" => crate::dxf::pattern,
                 other => return Err(Error::parse("drawing format", other)),
             };
-            let text = std::fs::read_to_string(&spec)
-                .map_err(|e| Error::invalid("spec", format!("{}: {e}", spec.display())))?;
-            let job = Job::parse(&text)?;
+            let job = read_job(&spec)?;
             let pieces = job.pieces()?;
             match (dir, piece) {
                 (_, Some(name)) => {

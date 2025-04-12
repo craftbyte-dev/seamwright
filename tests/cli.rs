@@ -242,3 +242,23 @@ fn slugs() {
     assert_eq!(slug("  elbow / end  "), "elbow-end");
     assert_eq!(slug("***"), "piece");
 }
+
+#[test]
+fn the_cut_list() {
+    let dir = scratch("the_cut_list");
+    let spec = dir.join("job.toml");
+    std::fs::write(&spec, JOB).unwrap();
+    let r = run(&["list", spec.to_str().unwrap()]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(
+        r.out.starts_with("test\ngalvanized 24 gauge (0.701 mm)\n"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.lines().last().unwrap().starts_with("total"));
+    let r = run(&["list", spec.to_str().unwrap(), "--format", "csv"]);
+    assert_eq!(r.out.lines().count(), 4);
+    assert!(r.out.contains("\npipe,pipe,4,"), "{}", r.out);
+    let r = run(&["list", spec.to_str().unwrap(), "--format", "xml"]);
+    assert_eq!(r.err, "seamwright: cannot read list format from \"xml\"\n");
+}
