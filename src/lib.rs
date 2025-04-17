@@ -18,6 +18,7 @@ pub mod geom;
 pub mod hull;
 pub mod job;
 pub mod material;
+pub mod nest;
 pub mod oblique;
 pub mod pattern;
 pub mod profile;
