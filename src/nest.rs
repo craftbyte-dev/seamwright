@@ -1,10 +1,11 @@
 //! Nesting blanks on stock sheets.
 //!
 //! Each blank is first turned into its smallest rectangle, then the
-//! rectangles are packed onto sheets in shelves: tallest first, along the
-//! sheet until a shelf is full, then a new shelf above it. A blank may turn
-//! a quarter turn to fit a shelf. Rectangles waste the corners round curved
-//! blanks, but they cut on any table and leave straight offcuts.
+//! rectangles are packed onto sheets, largest first. Each sheet keeps its free
+//! space as the largest rectangles that fit in it, overlapping where they
+//! must, and a blank goes where it leaves the least over on its shorter side,
+//! a quarter turn if that fits tighter. Rectangles waste the corners round
+//! curved blanks, but they cut on any table and leave straight offcuts.
 
 use crate::error::{Error, Result};
 use crate::geom::{p2, Bounds, P2};
@@ -97,10 +98,125 @@ struct Item {
     h: f64,
 }
 
-struct Shelf {
-    y: f64,
-    height: f64,
+/// A free rectangle on a sheet, measured from the corner of its usable area.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Free {
     x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+impl Free {
+    fn contains(&self, o: &Free) -> bool {
+        o.x >= self.x - 1e-9
+            && o.y >= self.y - 1e-9
+            && o.x + o.w <= self.x + self.w + 1e-9
+            && o.y + o.h <= self.y + self.h + 1e-9
+    }
+
+    fn overlaps(&self, o: &Free) -> bool {
+        o.x < self.x + self.w - 1e-9
+            && self.x < o.x + o.w - 1e-9
+            && o.y < self.y + self.h - 1e-9
+            && self.y < o.y + o.h - 1e-9
+    }
+
+    /// What is left of this rectangle round `used`, as up to four maximal
+    /// rectangles that may overlap one another.
+    fn split(&self, used: &Free) -> Vec<Free> {
+        let mut out = Vec::new();
+        if used.x > self.x {
+            out.push(Free {
+                w: used.x - self.x,
+                ..*self
+            });
+        }
+        if used.x + used.w < self.x + self.w {
+            let x = used.x + used.w;
+            out.push(Free {
+                x,
+                w: self.x + self.w - x,
+                ..*self
+            });
+        }
+        if used.y > self.y {
+            out.push(Free {
+                h: used.y - self.y,
+                ..*self
+            });
+        }
+        if used.y + used.h < self.y + self.h {
+            let y = used.y + used.h;
+            out.push(Free {
+                y,
+                h: self.y + self.h - y,
+                ..*self
+            });
+        }
+        out
+    }
+}
+
+/// The free space of one sheet, kept as maximal rectangles.
+struct Space {
+    free: Vec<Free>,
+}
+
+impl Space {
+    fn new(w: f64, h: f64) -> Space {
+        Space {
+            free: vec![Free {
+                x: 0.0,
+                y: 0.0,
+                w,
+                h,
+            }],
+        }
+    }
+
+    /// The best place for a block `w` by `h`: the free rectangle it fits
+    /// tightest along its shorter leftover side, lowest and leftmost on a tie.
+    fn best(&self, w: f64, h: f64) -> Option<(f64, Free)> {
+        let mut best: Option<(f64, f64, Free)> = None;
+        for f in &self.free {
+            if w <= f.w + 1e-9 && h <= f.h + 1e-9 {
+                let short = (f.w - w).min(f.h - h);
+                let long = (f.w - w).max(f.h - h);
+                let better = match best {
+                    None => true,
+                    Some((s, l, b)) => (short, long, f.y, f.x) < (s, l, b.y, b.x),
+                };
+                if better {
+                    best = Some((short, long, *f));
+                }
+            }
+        }
+        best.map(|(s, _, f)| (s, f))
+    }
+
+    fn take(&mut self, used: Free) {
+        let mut next = Vec::with_capacity(self.free.len() + 4);
+        for f in &self.free {
+            if f.overlaps(&used) {
+                next.extend(f.split(&used));
+            } else {
+                next.push(*f);
+            }
+        }
+        // Drop any rectangle another holds; of two the same, keep the first.
+        let mut kept: Vec<Free> = Vec::with_capacity(next.len());
+        for (i, f) in next.iter().enumerate() {
+            let inside = next
+                .iter()
+                .enumerate()
+                .any(|(j, g)| j != i && g.contains(f) && (!f.contains(g) || j < i));
+            if !inside {
+                kept.push(*f);
+            }
+        }
+        self.free = kept;
+    }
 }
 
 /// Lay every blank of `pieces` onto sheets of `stock`. Templates are skipped.
@@ -136,48 +252,56 @@ pub fn nest(pieces: &[Piece], stock: Stock) -> Result<Nest> {
         }
     }
     items.sort_by(|a, b| {
-        b.h.min(b.w)
-            .total_cmp(&a.h.min(a.w))
+        (b.w * b.h)
+            .total_cmp(&(a.w * a.h))
             .then(b.w.total_cmp(&a.w))
     });
 
-    let mut sheets: Vec<(Sheet, Vec<Shelf>)> = Vec::new();
+    // Each blank takes its own size plus the gap; the space is widened by one
+    // gap so a blank may run right up to the margin.
+    let g = stock.gap;
+    let mut sheets: Vec<(Sheet, Space)> = Vec::new();
     for item in items {
-        let mut placed = false;
-        'sheets: for (sheet, shelves) in sheets.iter_mut() {
-            for shelf in shelves.iter_mut() {
-                if let Some(turned) = orientation(&item, shelf.height, uw - shelf.x) {
-                    put(sheet, &item, turned, p2(shelf.x, shelf.y), stock);
-                    shelf.x += if turned { item.h } else { item.w } + stock.gap;
-                    placed = true;
-                    break 'sheets;
-                }
-            }
-            let top = shelves.last().map_or(0.0, |s| s.y + s.height + stock.gap);
-            if let Some(turned) = orientation(&item, uh - top, uw) {
-                let height = if turned { item.w } else { item.h };
-                put(sheet, &item, turned, p2(0.0, top), stock);
-                shelves.push(Shelf {
-                    y: top,
-                    height,
-                    x: (if turned { item.h } else { item.w }) + stock.gap,
-                });
-                placed = true;
+        let mut spot = None;
+        for (n, (_, space)) in sheets.iter().enumerate() {
+            let flat = space
+                .best(item.w + g, item.h + g)
+                .map(|(s, f)| (s, f, false));
+            let turned = space
+                .best(item.h + g, item.w + g)
+                .map(|(s, f)| (s, f, true));
+            let pick = match (flat, turned) {
+                (Some(a), Some(b)) => Some(if b.0 < a.0 { b } else { a }),
+                (a, b) => a.or(b),
+            };
+            if let Some((_, f, t)) = pick {
+                spot = Some((n, f, t));
                 break;
             }
         }
-        if !placed {
-            let mut sheet = Sheet::default();
-            let turned = orientation(&item, uh, uw).expect("checked to fit a sheet");
-            let height = if turned { item.w } else { item.h };
-            put(&mut sheet, &item, turned, p2(0.0, 0.0), stock);
-            let shelf = Shelf {
-                y: 0.0,
-                height,
-                x: (if turned { item.h } else { item.w }) + stock.gap,
-            };
-            sheets.push((sheet, vec![shelf]));
-        }
+        let (n, f, turned) = match spot {
+            Some(s) => s,
+            None => {
+                let space = Space::new(uw + g, uh + g);
+                let turned = orientation(&item, uh, uw).expect("checked to fit a sheet");
+                let f = space.free[0];
+                sheets.push((Sheet::default(), space));
+                (sheets.len() - 1, f, turned)
+            }
+        };
+        let (w, h) = if turned {
+            (item.h, item.w)
+        } else {
+            (item.w, item.h)
+        };
+        let (sheet, space) = &mut sheets[n];
+        put(sheet, &item, turned, p2(f.x, f.y), stock);
+        space.take(Free {
+            x: f.x,
+            y: f.y,
+            w: w + g,
+            h: h + g,
+        });
     }
     Ok(Nest {
         stock,

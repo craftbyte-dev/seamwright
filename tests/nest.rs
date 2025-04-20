@@ -57,13 +57,7 @@ fn one_sheet_of_panels() {
     assert_eq!(n.sheets.len(), 1);
     assert_eq!(n.placed(), 8);
     check(&n);
-    // Four along a shelf of 2420, three shelves would fit, two are used.
-    let ys: std::collections::BTreeSet<i64> = n.sheets[0]
-        .placements
-        .iter()
-        .map(|p| p.pattern.bounds().min.y.round() as i64)
-        .collect();
-    assert_eq!(ys.len(), 2);
+    // Eight 500 by 300 panels take 1.2 square metres of a 3 square metre sheet.
     let used = 8.0 * 500.0 * 300.0 / (2440.0 * 1220.0);
     assert!((n.utilisation() - used).abs() < 1e-12);
 }
@@ -128,4 +122,55 @@ fn too_big_for_the_sheet() {
     assert_eq!(empty.utilisation(), 0.0);
     assert_eq!(sheet_outline(stock).area(), 1e6);
     assert_eq!(sheet_bounds(stock).width(), 1000.0);
+}
+
+#[test]
+fn two_blanks_stack_beside_a_square_one() {
+    // A square, two small blanks that stack beside it, and a long one below:
+    // exactly a sheet. Shelves would put the second small blank on a new
+    // sheet; free rectangles find it the space above the first.
+    let mut stock = Stock::new(1000.0, 1000.0).unwrap();
+    stock.margin = 0.0;
+    stock.gap = 0.0;
+    let n = nest(
+        &[
+            piece("square", 600.0, 600.0, 1),
+            piece("small", 400.0, 300.0, 2),
+            piece("long", 1000.0, 400.0, 1),
+        ],
+        stock,
+    )
+    .unwrap();
+    assert_eq!(n.sheets.len(), 1, "{:?}", n.sheets.len());
+    assert_eq!(n.placed(), 4);
+    assert!((n.utilisation() - 1.0).abs() < 1e-12);
+    check(&n);
+}
+
+#[test]
+fn many_mixed_blanks_never_overlap() {
+    let stock = Stock::new(2500.0, 1250.0).unwrap();
+    let pieces: Vec<Piece> = (1..12)
+        .map(|i| {
+            piece(
+                &format!("p{i}"),
+                90.0 * i as f64,
+                60.0 + 37.0 * (i % 5) as f64,
+                1 + i % 3,
+            )
+        })
+        .collect();
+    let n = nest(&pieces, stock).unwrap();
+    let wanted: usize = pieces.iter().map(|p| p.quantity).sum();
+    assert_eq!(n.placed(), wanted);
+    check(&n);
+    // Every copy of every piece is there once.
+    let mut seen: Vec<(usize, usize)> = n
+        .sheets
+        .iter()
+        .flat_map(|s| s.placements.iter().map(|p| (p.piece, p.copy)))
+        .collect();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), wanted);
 }
