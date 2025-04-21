@@ -219,6 +219,19 @@ impl Space {
     }
 }
 
+/// Where a blank goes in a sheet's free space, and whether turned: the way
+/// round that leaves the least over on the shorter side, flat on a tie.
+fn choose(space: &Space, item: &Item, g: f64) -> Option<(Free, bool)> {
+    let flat = space.best(item.w + g, item.h + g);
+    let turned = space.best(item.h + g, item.w + g);
+    match (flat, turned) {
+        (Some(a), Some(b)) if b.0 < a.0 => Some((b.1, true)),
+        (Some(a), _) => Some((a.1, false)),
+        (None, Some(b)) => Some((b.1, true)),
+        (None, None) => None,
+    }
+}
+
 /// Lay every blank of `pieces` onto sheets of `stock`. Templates are skipped.
 pub fn nest(pieces: &[Piece], stock: Stock) -> Result<Nest> {
     let (uw, uh) = stock.usable();
@@ -264,17 +277,7 @@ pub fn nest(pieces: &[Piece], stock: Stock) -> Result<Nest> {
     for item in items {
         let mut spot = None;
         for (n, (_, space)) in sheets.iter().enumerate() {
-            let flat = space
-                .best(item.w + g, item.h + g)
-                .map(|(s, f)| (s, f, false));
-            let turned = space
-                .best(item.h + g, item.w + g)
-                .map(|(s, f)| (s, f, true));
-            let pick = match (flat, turned) {
-                (Some(a), Some(b)) => Some(if b.0 < a.0 { b } else { a }),
-                (a, b) => a.or(b),
-            };
-            if let Some((_, f, t)) = pick {
+            if let Some((f, t)) = choose(space, &item, g) {
                 spot = Some((n, f, t));
                 break;
             }
@@ -283,10 +286,9 @@ pub fn nest(pieces: &[Piece], stock: Stock) -> Result<Nest> {
             Some(s) => s,
             None => {
                 let space = Space::new(uw + g, uh + g);
-                let turned = orientation(&item, uh, uw).expect("checked to fit a sheet");
-                let f = space.free[0];
+                let (f, t) = choose(&space, &item, g).expect("checked to fit a sheet");
                 sheets.push((Sheet::default(), space));
-                (sheets.len() - 1, f, turned)
+                (sheets.len() - 1, f, t)
             }
         };
         let (w, h) = if turned {
@@ -307,19 +309,6 @@ pub fn nest(pieces: &[Piece], stock: Stock) -> Result<Nest> {
         stock,
         sheets: sheets.into_iter().map(|(s, _)| s).collect(),
     })
-}
-
-/// Whether the item goes in a space as it lies, turned, or not at all. Lying
-/// flat, long side along the shelf, is tried first.
-fn orientation(item: &Item, height: f64, width: f64) -> Option<bool> {
-    let eps = 1e-9;
-    if item.h <= height + eps && item.w <= width + eps {
-        Some(false)
-    } else if item.w <= height + eps && item.h <= width + eps {
-        Some(true)
-    } else {
-        None
-    }
 }
 
 fn put(sheet: &mut Sheet, item: &Item, turned: bool, at: P2, stock: Stock) {

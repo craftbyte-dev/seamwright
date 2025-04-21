@@ -26,6 +26,7 @@
 use crate::error::{Error, PartContext, Result};
 use crate::geom::{p2, P2};
 use crate::material::Material;
+use crate::nest::Stock;
 use crate::seam::Seam;
 use crate::units::{parse_angle, parse_length, Unit};
 use serde::Deserialize;
@@ -60,6 +61,12 @@ struct RawJob {
     k: Option<f64>,
     #[serde(default)]
     faces: Option<String>,
+    #[serde(default)]
+    sheet: Option<String>,
+    #[serde(default)]
+    gap: Option<Value>,
+    #[serde(default)]
+    margin: Option<Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -180,7 +187,29 @@ pub struct Job {
     /// A K factor given by the job, in place of the material's rule of thumb.
     pub k: Option<f64>,
     pub faces: Faces,
+    /// The stock sheet to nest on, when the job names one.
+    pub sheet: Option<Stock>,
     pub parts: Vec<Part>,
+}
+
+/// Read a sheet size such as `2440 x 1220` or `96x48in`. A unit written
+/// after the second size holds for both.
+pub fn parse_sheet(text: &str, unit: Unit) -> Result<(f64, f64)> {
+    let lower = text.trim().to_ascii_lowercase();
+    let (a, b) = lower
+        .split_once('x')
+        .ok_or_else(|| Error::parse("sheet size", text))?;
+    let b = b.trim();
+    let unit = if b.ends_with("in") || b.ends_with('"') {
+        Unit::Inch
+    } else if b.ends_with("mm") {
+        Unit::Mm
+    } else {
+        unit
+    };
+    let a = parse_length(a, unit).map_err(|_| Error::parse("sheet size", text))?;
+    let b = parse_length(b, unit).map_err(|_| Error::parse("sheet size", text))?;
+    Ok((a, b))
 }
 
 /// The fields each kind of part takes beyond its name, kind and quantity.
@@ -463,6 +492,23 @@ impl Job {
                 format!("two parts are named {:?}", dup.name),
             ));
         }
+        let sheet = match &raw.job.sheet {
+            Some(text) => {
+                let (w, h) = parse_sheet(text, unit)?;
+                let mut stock = Stock::new(w, h)?;
+                if let Some(g) = &raw.job.gap {
+                    stock.gap = r.length(g)?;
+                }
+                if let Some(m) = &raw.job.margin {
+                    stock.margin = r.length(m)?;
+                }
+                Some(stock)
+            }
+            None if raw.job.gap.is_some() || raw.job.margin.is_some() => {
+                return Err(Error::invalid("job", "a gap or margin needs a sheet"))
+            }
+            None => None,
+        };
         Ok(Job {
             name: raw.job.name,
             unit,
@@ -471,6 +517,7 @@ impl Job {
             gauge: raw.job.gauge,
             k: raw.job.k,
             faces,
+            sheet,
             parts,
         })
     }

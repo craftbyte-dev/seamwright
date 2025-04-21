@@ -4,6 +4,7 @@ use crate::bend::Bend;
 use crate::error::{Error, Result};
 use crate::gauge::GaugeSystem;
 use crate::material::Material;
+use crate::nest::{self, Stock};
 use crate::profile::{Dimensions, Profile};
 use crate::report;
 use crate::spec::Job;
@@ -77,6 +78,24 @@ enum Command {
         spec: PathBuf,
         /// text to read, or csv for a spreadsheet
         #[arg(long, default_value = "text")]
+        format: String,
+    },
+    /// Nest the blanks of a job on stock sheets
+    Nest {
+        spec: PathBuf,
+        /// Sheet size, such as 2440x1220 or 96x48in; the job's own if left out
+        #[arg(long)]
+        sheet: Option<String>,
+        /// Space between blanks
+        #[arg(long)]
+        gap: Option<String>,
+        /// Space clear round the sheet edge
+        #[arg(long)]
+        margin: Option<String>,
+        /// Draw each sheet into this folder
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+        #[arg(long, default_value = "svg")]
         format: String,
     },
     /// Draw the pieces of a job as SVG, full size
@@ -261,6 +280,92 @@ fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
                 other => return Err(Error::parse("list format", other)),
             };
             out.write_all(text.as_bytes()).map_err(io)?;
+        }
+        Command::Nest {
+            spec,
+            sheet,
+            gap,
+            margin,
+            out: dir,
+            format,
+        } => {
+            let job = read_job(&spec)?;
+            let mut stock = match (&sheet, job.sheet) {
+                (Some(text), _) => {
+                    let (w, h) = crate::spec::parse_sheet(text, job.unit)?;
+                    Stock::new(w, h)?
+                }
+                (None, Some(s)) => s,
+                (None, None) => {
+                    return Err(Error::invalid(
+                        "nest",
+                        "give a --sheet size, or a sheet in the job",
+                    ))
+                }
+            };
+            if let Some(g) = gap {
+                stock.gap = parse_length(&g, job.unit)?;
+            }
+            if let Some(m) = margin {
+                stock.margin = parse_length(&m, job.unit)?;
+            }
+            let pieces = job.pieces()?;
+            let n = nest::nest(&pieces, stock)?;
+            let f = |v: f64| format_length(v, job.unit, 1);
+            writeln!(
+                out,
+                "{} {} of {} x {} {}, {:.1}% used",
+                n.sheets.len(),
+                if n.sheets.len() == 1 {
+                    "sheet"
+                } else {
+                    "sheets"
+                },
+                f(stock.width),
+                f(stock.height),
+                job.unit.name(),
+                100.0 * n.utilisation()
+            )
+            .map_err(io)?;
+            let area = stock.width * stock.height;
+            for (i, sheet) in n.sheets.iter().enumerate() {
+                writeln!(
+                    out,
+                    "sheet {}: {} blanks, {:.1}% used",
+                    i + 1,
+                    sheet.placements.len(),
+                    100.0 * sheet.used() / area
+                )
+                .map_err(io)?;
+                for p in &sheet.placements {
+                    let at = p.pattern.bounds().min;
+                    writeln!(
+                        out,
+                        "  {} at {}, {}{}",
+                        p.pattern.name,
+                        f(at.x),
+                        f(at.y),
+                        if p.turned { " turned" } else { "" }
+                    )
+                    .map_err(io)?;
+                }
+            }
+            if let Some(dir) = dir {
+                std::fs::create_dir_all(&dir).map_err(io)?;
+                let outline = nest::sheet_outline(stock);
+                for (i, sheet) in n.sheets.iter().enumerate() {
+                    let mut all: Vec<&crate::pattern::Pattern> = vec![&outline];
+                    all.extend(sheet.placements.iter().map(|p| &p.pattern));
+                    let text = match format.as_str() {
+                        "svg" => svg::page(&all, nest::sheet_bounds(stock)),
+                        "dxf" => crate::dxf::page(&all),
+                        other => return Err(Error::parse("drawing format", other)),
+                    };
+                    let path = dir.join(format!("sheet-{}.{}", i + 1, format));
+                    std::fs::write(&path, text).map_err(io)?;
+                    writeln!(out, "wrote {}", path.display()).map_err(io)?;
+                }
+            }
         }
         Command::Draw {
             spec,

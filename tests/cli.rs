@@ -262,3 +262,76 @@ fn the_cut_list() {
     let r = run(&["list", spec.to_str().unwrap(), "--format", "xml"]);
     assert_eq!(r.err, "seamwright: cannot read list format from \"xml\"\n");
 }
+
+#[test]
+fn nesting_a_job() {
+    let dir = scratch("nesting_a_job");
+    let spec = dir.join("job.toml");
+    std::fs::write(
+        &spec,
+        JOB.replace(
+            "gauge = 24\n",
+            "gauge = 24\nsheet = \"2440 x 1220\"\ngap = 4\n",
+        ),
+    )
+    .unwrap();
+    let r = run(&["nest", spec.to_str().unwrap()]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert!(
+        lines[0].starts_with("1 sheet of 2440 x 1220 mm, "),
+        "{}",
+        r.out
+    );
+    assert!(lines[1].starts_with("sheet 1: 6 blanks"), "{}", r.out);
+    assert_eq!(lines.len(), 8);
+    let out = dir.join("sheets");
+    let r = run(&[
+        "nest",
+        spec.to_str().unwrap(),
+        "--sheet",
+        "96x48in",
+        "--margin",
+        "0",
+        "-o",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(
+        r.out.starts_with("1 sheet of 2438.4 x 1219.2 mm"),
+        "{}",
+        r.out
+    );
+    let svg = std::fs::read_to_string(out.join("sheet-1.svg")).unwrap();
+    assert_eq!(svg.matches("<g id=").count(), 7);
+    let r = run(&[
+        "nest",
+        spec.to_str().unwrap(),
+        "--sheet",
+        "1000x600",
+        "--gap",
+        "10",
+    ]);
+    // Two pipes fill each sheet, so the hood halves need a third.
+    assert!(r.out.starts_with("3 sheets of 1000 x 600 mm"), "{}", r.out);
+    let r = run(&["nest", spec.to_str().unwrap(), "--sheet", "big"]);
+    assert_eq!(r.err, "seamwright: cannot read sheet size from \"big\"\n");
+    let plain = dir.join("plain.toml");
+    std::fs::write(&plain, JOB).unwrap();
+    let r = run(&["nest", plain.to_str().unwrap()]);
+    assert_eq!(
+        r.err,
+        "seamwright: nest: give a --sheet size, or a sheet in the job\n"
+    );
+    let r = run(&["nest", plain.to_str().unwrap(), "--sheet", "300x300"]);
+    assert!(r.err.contains("more than the 280 x 280"), "{}", r.err);
+    let r = run(&[
+        "nest",
+        spec.to_str().unwrap(),
+        "-o",
+        out.to_str().unwrap(),
+        "--format",
+        "png",
+    ]);
+    assert_eq!(r.code, FAILED);
+}

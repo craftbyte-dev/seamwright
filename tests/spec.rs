@@ -274,3 +274,32 @@ fn the_article_fits_the_kind() {
         "part \"o\": part: an oblique has no halves"
     );
 }
+
+#[test]
+fn a_job_sheet() {
+    let job = Job::parse(&format!(
+        "{HEAD}sheet = \"96 x 48in\"\ngap = 3\nmargin = \"1/2in\"\n"
+    ))
+    .unwrap();
+    let s = job.sheet.unwrap();
+    assert!(near(s.width, 2438.4) && near(s.height, 1219.2));
+    assert_eq!(s.gap, 3.0);
+    assert!(near(s.margin, 12.7));
+    assert_eq!(
+        error(&format!("{HEAD}gap = 3\n")),
+        "job: a gap or margin needs a sheet"
+    );
+    assert_eq!(
+        error(&format!("{HEAD}sheet = \"wide\"\n")),
+        "cannot read sheet size from \"wide\""
+    );
+    assert_eq!(
+        error(&format!("{HEAD}sheet = \"0 x 100\"\n")),
+        "sheet: width and height must be above zero"
+    );
+    assert!(Job::parse(HEAD).unwrap().sheet.is_none());
+    assert_eq!(
+        seamwright::spec::parse_sheet("1200X600mm", Unit::Inch).unwrap(),
+        (1200.0, 600.0)
+    );
+}
