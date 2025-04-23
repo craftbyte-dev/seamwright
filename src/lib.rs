@@ -7,6 +7,7 @@
 pub mod bend;
 pub mod brake;
 pub mod branch;
+pub mod check;
 pub mod cli;
 pub mod cone;
 pub mod cylinder;

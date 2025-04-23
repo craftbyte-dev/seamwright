@@ -335,3 +335,42 @@ fn nesting_a_job() {
     ]);
     assert_eq!(r.code, FAILED);
 }
+
+#[test]
+fn checking_a_job() {
+    use seamwright::cli::FINDINGS;
+    let dir = scratch("checking_a_job");
+    let clean = dir.join("clean.toml");
+    std::fs::write(&clean, JOB).unwrap();
+    let r = run(&["check", clean.to_str().unwrap()]);
+    assert_eq!(r.code, OK, "{}", r.out);
+    assert_eq!(r.out, "test: no problems found\n");
+    let warn = dir.join("warn.toml");
+    std::fs::write(&warn, format!("{JOB}\n[[part]]\nname = \"bend\"\nkind = \"elbow\"\ndiameter = 150\nradius = 200\npieces = 3\n")).unwrap();
+    let r = run(&["check", warn.to_str().unwrap()]);
+    assert_eq!(r.code, FINDINGS);
+    assert!(
+        r.out
+            .starts_with("warning: bend: each joint turns 45.0 degrees"),
+        "{}",
+        r.out
+    );
+    let bad = dir.join("bad.toml");
+    std::fs::write(
+        &bad,
+        JOB.replace("gauge = 24\n", "gauge = 24\nsheet = \"400 x 400\"\n"),
+    )
+    .unwrap();
+    let r = run(&["check", bad.to_str().unwrap()]);
+    assert_eq!(r.code, FAILED);
+    assert!(
+        r.out
+            .starts_with("error: Hood: Hood 1 of 2 is 514 x 257, bigger than the sheet"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.contains("error: pipe: pipe is 500 x 473"));
+    let r = run(&["check", dir.join("none.toml").to_str().unwrap()]);
+    assert_eq!(r.code, FAILED);
+    assert!(r.err.starts_with("seamwright: spec: "));
+}

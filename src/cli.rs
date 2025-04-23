@@ -17,6 +17,8 @@ use std::path::PathBuf;
 pub const OK: i32 = 0;
 pub const FAILED: i32 = 1;
 pub const USAGE: i32 = 2;
+/// The job reads but `check` has warnings to give.
+pub const FINDINGS: i32 = 3;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -73,6 +75,8 @@ enum Command {
         #[arg(long, default_value = "mm")]
         units: String,
     },
+    /// Check a job for parts that will crack, will not form or will not fit
+    Check { spec: PathBuf },
     /// Print the cut list of a job: every piece, its blank, area, cut and weight
     List {
         spec: PathBuf,
@@ -132,6 +136,28 @@ pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             };
         }
     };
+    if let Command::Check { spec } = &cli.command {
+        return match read_job(spec) {
+            Ok(job) => {
+                let found = crate::check::check(&job);
+                for f in &found {
+                    let _ = writeln!(out, "{f}");
+                }
+                if found.iter().any(|f| f.level == crate::check::Level::Error) {
+                    FAILED
+                } else if found.is_empty() {
+                    let _ = writeln!(out, "{}: no problems found", job.name);
+                    OK
+                } else {
+                    FINDINGS
+                }
+            }
+            Err(e) => {
+                let _ = writeln!(err, "seamwright: {e}");
+                FAILED
+            }
+        };
+    }
     match execute(cli.command, out) {
         Ok(()) => OK,
         Err(e) => {
@@ -181,6 +207,7 @@ fn read_job(path: &std::path::Path) -> Result<Job> {
 
 fn execute(command: Command, out: &mut dyn Write) -> Result<()> {
     match command {
+        Command::Check { .. } => unreachable!("check is run before execute"),
         Command::Bend {
             angle,
             radius,

@@ -1,0 +1,119 @@
+use seamwright::check::{check, Level};
+use seamwright::spec::Job;
+
+fn findings(head: &str, parts: &str) -> Vec<String> {
+    let job = Job::parse(&format!(
+        "[job]\nname = \"t\"\nmaterial = \"steel\"\n{head}\n{parts}"
+    ))
+    .unwrap();
+    check(&job).iter().map(|f| f.to_string()).collect()
+}
+
+#[test]
+fn a_clean_job() {
+    let f = findings(
+        "thickness = 1",
+        "[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 200\nheight = 500\n",
+    );
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn a_tight_radius_and_short_flanges() {
+    let f = findings(
+        "thickness = 2",
+        "[[part]]\nname = \"angle\"\nkind = \"profile\"\nprofile = \"5 90 40\"\nlength = 500\nradius = 1\n",
+    );
+    assert_eq!(
+        f,
+        [
+            "warning: angle: an inside radius of 1.00 is under the 2.00 that mild-steel takes without cracking",
+            "warning: angle: leg 1 is 5 long, shorter than the 8.5 a 12 mm die holds at 90 degrees",
+        ]
+    );
+}
+
+#[test]
+fn inner_legs_are_not_free_flanges() {
+    let f = findings(
+        "thickness = 1",
+        "[[part]]\nname = \"hat\"\nkind = \"profile\"\nprofile = \"20 90 4.1 90 20\"\nlength = 500\n",
+    );
+    // Leg 2 clears its setbacks but is under the 4.2 a 6 mm die holds; it is
+    // not a free flange, so nothing is said.
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn coarse_and_tight_elbows() {
+    let f = findings(
+        "thickness = 0.6",
+        "[[part]]\nname = \"bend\"\nkind = \"elbow\"\ndiameter = 300\nradius = 250\npieces = 3\n",
+    );
+    assert_eq!(
+        f,
+        [
+            "warning: bend: each joint turns 45.0 degrees; 4 pieces would keep them to 30",
+            "warning: bend: a bend radius under the diameter (250 under 300) is a tight elbow that chokes flow",
+        ]
+    );
+}
+
+#[test]
+fn a_steep_transition() {
+    let f = findings(
+        "thickness = 0.8",
+        "[[part]]\nname = \"hood\"\nkind = \"transition\"\nwidth = 1000\nlength = 800\ndiameter = 200\nheight = 150\n",
+    );
+    assert_eq!(f.len(), 1);
+    assert!(f[0].starts_with("warning: hood: a side slopes 7"), "{f:?}");
+    let gentle = findings(
+        "thickness = 0.8",
+        "[[part]]\nname = \"hood\"\nkind = \"transition\"\nwidth = 400\nlength = 400\ndiameter = 300\nheight = 400\n",
+    );
+    assert!(gentle.is_empty(), "{gentle:?}");
+}
+
+#[test]
+fn seams_too_heavy_for_the_machine() {
+    let f = findings(
+        "thickness = 1.5",
+        "[[part]]\nname = \"duct\"\nkind = \"cylinder\"\ndiameter = 400\nheight = 1000\njoint = \"pittsburgh 8\"\nedges = { top = \"grooved 6\", bottom = \"pittsburgh 8\" }\n",
+    );
+    assert_eq!(
+        f,
+        ["warning: duct: a pittsburgh seam in 1.50 mm sheet is past the 1.32 mm such seams close in"]
+    );
+    let f = findings(
+        "thickness = 2",
+        "[[part]]\nname = \"duct\"\nkind = \"cylinder\"\ndiameter = 400\nheight = 1000\njoint = \"grooved 6\"\n",
+    );
+    assert_eq!(f.len(), 1);
+    assert!(f[0].contains("grooved seam in 2.00 mm"));
+}
+
+#[test]
+fn errors_come_first() {
+    let f = findings(
+        "thickness = 1\nsheet = \"1000 x 500\"",
+        concat!(
+            "[[part]]\nname = \"bend\"\nkind = \"elbow\"\ndiameter = 100\nradius = 200\npieces = 3\n",
+            "[[part]]\nname = \"wrap\"\nkind = \"cylinder\"\ndiameter = 600\nheight = 300\n",
+            "[[part]]\nname = \"short\"\nkind = \"profile\"\nprofile = \"1 90 50\"\nlength = 10\n",
+        ),
+    );
+    assert_eq!(f.len(), 4, "{f:?}");
+    assert_eq!(
+        f[0],
+        "error: wrap: wrap is 1888 x 300, bigger than the sheet; cut it in pieces"
+    );
+    assert_eq!(
+        f[1],
+        "error: short: profile: leg 1 is 1 long but its bends take 2.000 of it"
+    );
+    assert!(f[2].starts_with("warning: bend: each joint"));
+    assert!(f[3].starts_with("warning: short: leg 1 is 1 long"));
+    let job = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n").unwrap();
+    assert!(check(&job).is_empty());
+    assert!(Level::Error > Level::Warning);
+}
