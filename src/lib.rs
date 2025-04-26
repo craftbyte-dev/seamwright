@@ -23,6 +23,7 @@ pub mod nest;
 pub mod oblique;
 pub mod pattern;
 pub mod profile;
+pub mod rect;
 pub mod report;
 pub mod seam;
 pub mod spec;

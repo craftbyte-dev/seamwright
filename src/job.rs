@@ -10,6 +10,7 @@ use crate::geom::p2;
 use crate::oblique::Oblique;
 use crate::pattern::{LineKind, Pattern};
 use crate::profile::{Dimensions, Profile};
+use crate::rect::RectElbow;
 use crate::seam;
 use crate::spec::{Job, Kind, Part};
 use crate::transition::{RectToRound, Seam};
@@ -125,6 +126,33 @@ impl Job {
                     .map(|g| piece(g.pattern, g.quantity))
                     .collect()
             }
+            Kind::RectElbow {
+                width,
+                depth,
+                radius,
+                angle,
+                tangent,
+            } => {
+                let mut e = RectElbow::new(self.mean(*width), self.mean(*depth), *radius, *angle)?;
+                e.tangent = *tangent;
+                let mut out = Vec::new();
+                for (mut pattern, each) in e.pieces(name) {
+                    // A Pittsburgh corner: the pocket on the cheeks, the flange on the wrappers.
+                    if let Some(j) = part.joint {
+                        let (pocket, flange) = j.allowances();
+                        let (edges, d) = if pattern.edge("heel").is_some() {
+                            (["heel", "throat"], pocket)
+                        } else {
+                            (["side a", "side b"], flange)
+                        };
+                        for edge in edges {
+                            seam::extend_edge(&mut pattern, edge, d)?;
+                        }
+                    }
+                    out.push(piece(pattern, each));
+                }
+                out
+            }
             Kind::Branch {
                 main,
                 diameter,
@@ -169,8 +197,9 @@ impl Job {
             }
         };
         let mut pieces = pieces;
+        let own_joint = matches!(part.kind, Kind::RectElbow { .. });
         for piece in pieces.iter_mut().filter(|p| !p.template) {
-            if let Some(j) = part.joint {
+            if let (Some(j), false) = (part.joint, own_joint) {
                 seam::join(&mut piece.pattern, j, "seam start", "seam end")?;
             }
             for (edge, finish) in &part.edges {

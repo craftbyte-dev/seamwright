@@ -213,3 +213,27 @@ fn a_branch_too_wide_for_its_main() {
         .to_string()
         .contains("runs off the side of the main"));
 }
+
+#[test]
+fn a_rectangular_elbow_with_pittsburgh_corners() {
+    let plain = job(
+        "[[part]]\nname = \"e\"\nkind = \"rect-elbow\"\nwidth = 399\ndepth = 299\nradius = 200\n",
+    );
+    let locked = job("[[part]]\nname = \"e\"\nkind = \"rect-elbow\"\nwidth = 399\ndepth = 299\nradius = 200\ntangent = 50\njoint = \"pittsburgh 8\"\nedges = { start = \"flange 20\" }\nquantity = 3\n");
+    let a = plain.pieces().unwrap();
+    let b = locked.pieces().unwrap();
+    assert_eq!(a.len(), 3);
+    assert_eq!((b[0].quantity, b[1].quantity, b[2].quantity), (6, 3, 3));
+    // The wrappers widen by a flange on each side, the cheeks by a pocket
+    // on the heel and the throat.
+    let w0 = a[2].pattern.bounds().height();
+    let w1 = b[2].pattern.bounds().height();
+    assert!(near(w1 - w0, 16.0, 1e-9), "{w0} {w1}");
+    let seams = b[0]
+        .pattern
+        .lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Seam)
+        .count();
+    assert_eq!(seams, 3);
+}

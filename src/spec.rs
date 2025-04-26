@@ -95,6 +95,7 @@ struct RawPart {
     edges: Option<std::collections::BTreeMap<String, String>>,
     main: Option<Value>,
     eccentric: Option<Value>,
+    depth: Option<Value>,
 }
 
 /// Which face of the sheet the sizes of a job are measured to.
@@ -149,6 +150,13 @@ pub enum Kind {
         radius: f64,
         angle: f64,
         pieces: usize,
+        tangent: f64,
+    },
+    RectElbow {
+        width: f64,
+        depth: f64,
+        radius: f64,
+        angle: f64,
         tangent: f64,
     },
     Branch {
@@ -213,7 +221,7 @@ pub fn parse_sheet(text: &str, unit: Unit) -> Result<(f64, f64)> {
 }
 
 /// The fields each kind of part takes beyond its name, kind and quantity.
-const FIELDS: [(&str, &[&str]); 7] = [
+const FIELDS: [(&str, &[&str]); 8] = [
     (
         "cylinder",
         &["diameter", "height", "tilt", "joint", "edges"],
@@ -236,6 +244,12 @@ const FIELDS: [(&str, &[&str]); 7] = [
         "elbow",
         &[
             "diameter", "radius", "angle", "pieces", "tangent", "joint", "edges",
+        ],
+    ),
+    (
+        "rect-elbow",
+        &[
+            "width", "depth", "radius", "angle", "tangent", "joint", "edges",
         ],
     ),
     (
@@ -281,6 +295,7 @@ impl RawPart {
         note("edges", self.edges.is_some());
         note("main", self.main.is_some());
         note("eccentric", self.eccentric.is_some());
+        note("depth", self.depth.is_some());
         out
     }
 }
@@ -385,6 +400,13 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             radius: r.need("radius", &raw.radius)?,
             angle: r.angle(&raw.angle, Some(90.0))?,
             pieces: count(raw.pieces, 5),
+            tangent: r.or(&raw.tangent, 0.0)?,
+        },
+        "rect-elbow" => Kind::RectElbow {
+            width: r.need("width", &raw.width)?,
+            depth: r.need("depth", &raw.depth)?,
+            radius: r.need("radius", &raw.radius)?,
+            angle: r.angle(&raw.angle, Some(90.0))?,
             tangent: r.or(&raw.tangent, 0.0)?,
         },
         "branch" => Kind::Branch {
