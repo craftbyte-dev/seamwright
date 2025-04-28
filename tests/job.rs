@@ -237,3 +237,24 @@ fn a_rectangular_elbow_with_pittsburgh_corners() {
         .count();
     assert_eq!(seams, 3);
 }
+
+#[test]
+fn hoppers_whole_or_in_sides() {
+    let whole = job("[[part]]\nname = \"bin\"\nkind = \"hopper\"\nwidth = 799\nlength = 599\noutlet = [299, 199]\nheight = 400\njoint = \"lap 15\"\n");
+    let p = whole.pieces().unwrap();
+    assert_eq!(p.len(), 1);
+    assert_eq!(
+        p[0].pattern
+            .lines
+            .iter()
+            .filter(|l| l.kind == LineKind::Bend)
+            .count(),
+        3
+    );
+    let apart = job("[[part]]\nname = \"bin\"\nkind = \"hopper\"\nwidth = 799\nlength = 599\noutlet = [299, 199]\nheight = 400\nseparate = true\noffset = [50, 0]\n");
+    let p = apart.pieces().unwrap();
+    assert_eq!(p.len(), 4);
+    assert_eq!(p[3].pattern.name, "bin side 4");
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"b\"\nkind = \"hopper\"\nwidth = 9\nlength = 9\nheight = 9\n").unwrap_err();
+    assert_eq!(e.to_string(), "part \"b\": part: needs an outlet");
+}

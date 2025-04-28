@@ -16,6 +16,7 @@ pub mod elbow;
 pub mod error;
 pub mod gauge;
 pub mod geom;
+pub mod hopper;
 pub mod hull;
 pub mod job;
 pub mod material;

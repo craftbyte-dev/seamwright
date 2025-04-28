@@ -96,6 +96,8 @@ struct RawPart {
     main: Option<Value>,
     eccentric: Option<Value>,
     depth: Option<Value>,
+    outlet: Option<[Value; 2]>,
+    separate: Option<bool>,
 }
 
 /// Which face of the sheet the sizes of a job are measured to.
@@ -151,6 +153,14 @@ pub enum Kind {
         angle: f64,
         pieces: usize,
         tangent: f64,
+    },
+    Hopper {
+        width: f64,
+        length: f64,
+        outlet: (f64, f64),
+        height: f64,
+        offset: P2,
+        separate: bool,
     },
     RectElbow {
         width: f64,
@@ -221,7 +231,7 @@ pub fn parse_sheet(text: &str, unit: Unit) -> Result<(f64, f64)> {
 }
 
 /// The fields each kind of part takes beyond its name, kind and quantity.
-const FIELDS: [(&str, &[&str]); 8] = [
+const FIELDS: [(&str, &[&str]); 9] = [
     (
         "cylinder",
         &["diameter", "height", "tilt", "joint", "edges"],
@@ -244,6 +254,12 @@ const FIELDS: [(&str, &[&str]); 8] = [
         "elbow",
         &[
             "diameter", "radius", "angle", "pieces", "tangent", "joint", "edges",
+        ],
+    ),
+    (
+        "hopper",
+        &[
+            "width", "length", "outlet", "height", "offset", "separate", "joint", "edges",
         ],
     ),
     (
@@ -296,6 +312,8 @@ impl RawPart {
         note("main", self.main.is_some());
         note("eccentric", self.eccentric.is_some());
         note("depth", self.depth.is_some());
+        note("outlet", self.outlet.is_some());
+        note("separate", self.separate.is_some());
         out
     }
 }
@@ -401,6 +419,17 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             angle: r.angle(&raw.angle, Some(90.0))?,
             pieces: count(raw.pieces, 5),
             tangent: r.or(&raw.tangent, 0.0)?,
+        },
+        "hopper" => Kind::Hopper {
+            width: r.need("width", &raw.width)?,
+            length: r.need("length", &raw.length)?,
+            outlet: match &raw.outlet {
+                Some([w, l]) => (r.length(w)?, r.length(l)?),
+                None => return Err(Error::invalid("part", "needs an outlet")),
+            },
+            height: r.need("height", &raw.height)?,
+            offset: r.offset(&raw.offset)?,
+            separate: raw.separate.unwrap_or(false),
         },
         "rect-elbow" => Kind::RectElbow {
             width: r.need("width", &raw.width)?,

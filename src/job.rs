@@ -7,6 +7,7 @@ use crate::cylinder::{Cut, Cylinder};
 use crate::elbow::Elbow;
 use crate::error::{PartContext, Result};
 use crate::geom::p2;
+use crate::hopper::Hopper;
 use crate::oblique::Oblique;
 use crate::pattern::{LineKind, Pattern};
 use crate::profile::{Dimensions, Profile};
@@ -125,6 +126,26 @@ impl Job {
                     .into_iter()
                     .map(|g| piece(g.pattern, g.quantity))
                     .collect()
+            }
+            Kind::Hopper {
+                width,
+                length,
+                outlet,
+                height,
+                offset,
+                separate,
+            } => {
+                let mut h = Hopper::new(
+                    (self.mean(*width), self.mean(*length)),
+                    (self.mean(outlet.0), self.mean(outlet.1)),
+                    *height,
+                )?;
+                h.offset = *offset;
+                if *separate {
+                    h.sides(name)?.into_iter().map(|p| piece(p, 1)).collect()
+                } else {
+                    vec![piece(h.pattern(name)?, 1)]
+                }
             }
             Kind::RectElbow {
                 width,

@@ -222,7 +222,7 @@ fn part_errors_name_the_part() {
     );
     assert!(
         error(&format!("{HEAD}[[part]]\nkind = \"sphere\"\n")).contains(
-            "kind \"sphere\" is not one of cylinder, cone, oblique, transition, elbow, rect-elbow, branch, profile"
+            "kind \"sphere\" is not one of cylinder, cone, oblique, transition, elbow, hopper, rect-elbow, branch, profile"
         )
     );
     assert_eq!(
