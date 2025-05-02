@@ -9,6 +9,7 @@
 use crate::error::{Error, Result};
 use crate::geom::{p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
+use crate::sample;
 use crate::unfold::{shortest_diagonals, unfold, Flat, Step};
 use std::f64::consts::TAU;
 
@@ -24,6 +25,7 @@ pub struct Oblique {
     /// Where the seam runs, in degrees round the base; `None` puts it on the
     /// shortest line, the usual place.
     pub seam: Option<f64>,
+    /// Points round the part; 0 works it out from the chord tolerance.
     pub divisions: usize,
 }
 
@@ -62,7 +64,7 @@ impl Oblique {
             height,
             offset,
             seam: None,
-            divisions: 48,
+            divisions: 0,
         })
     }
 
@@ -85,7 +87,7 @@ impl Oblique {
     }
 
     fn rails(&self) -> (Vec<P3>, Vec<P3>) {
-        let n = self.divisions.max(4);
+        let n = sample::or_auto(self.divisions, self.base.max(self.top) / 2.0);
         let start = self.seam_angle().to_radians();
         let at = |i: usize| start + TAU * i as f64 / n as f64;
         let (rb, rt) = (self.base / 2.0, self.top / 2.0);

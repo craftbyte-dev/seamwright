@@ -12,6 +12,7 @@
 use crate::error::{Error, Result};
 use crate::geom::{p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
+use crate::sample;
 use std::f64::consts::TAU;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -26,6 +27,7 @@ pub struct Branch {
     pub offset: f64,
     /// From the main axis to the free end of the branch, along the branch axis.
     pub length: f64,
+    /// Points round the part; 0 works it out from the chord tolerance.
     pub divisions: usize,
 }
 
@@ -37,7 +39,7 @@ impl Branch {
             angle,
             offset: 0.0,
             length,
-            divisions: 48,
+            divisions: 0,
         };
         b.validate()?;
         Ok(b)
@@ -85,7 +87,7 @@ impl Branch {
     /// For each station round the branch: its angle in radians, and how far up
     /// the branch axis the cut falls there.
     fn stations(&self) -> Vec<(f64, f64)> {
-        let n = self.divisions.max(8);
+        let n = self.points();
         let (rm, rb) = (self.main / 2.0, self.branch / 2.0);
         let a = self.angle.to_radians();
         (0..=n)
@@ -96,6 +98,10 @@ impl Branch {
                 (t, (z - rb * t.sin() * a.cos()) / a.sin())
             })
             .collect()
+    }
+
+    fn points(&self) -> usize {
+        sample::or_auto(self.divisions, self.main.max(self.branch) / 2.0)
     }
 
     /// The furthest up the branch axis the main reaches.
@@ -150,7 +156,7 @@ impl Branch {
         let pts: Vec<P2> = self
             .intersection()
             .iter()
-            .take(self.divisions.max(8))
+            .take(self.points())
             .map(|q| p2(q.x, rm * q.y.atan2(q.z)))
             .collect();
         let mut p = Pattern::new(name, pts);

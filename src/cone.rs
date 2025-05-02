@@ -8,6 +8,7 @@
 use crate::error::{Error, Result};
 use crate::geom::{p2, P2};
 use crate::pattern::{LineKind, Pattern};
+use crate::sample;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cone {
@@ -19,7 +20,7 @@ pub struct Cone {
     pub height: f64,
     /// Into how many equal pieces the pattern is split, for cones too big for one sheet.
     pub pieces: usize,
-    /// Points along each arc of a piece.
+    /// Points along each arc of a piece; 0 works it out from the chord tolerance.
     pub divisions: usize,
 }
 
@@ -45,7 +46,7 @@ impl Cone {
             top,
             height,
             pieces: 1,
-            divisions: 48,
+            divisions: 0,
         })
     }
 
@@ -104,7 +105,11 @@ impl Cone {
     pub fn patterns(&self, name: &str) -> Vec<Pattern> {
         let pieces = self.pieces.max(1);
         let span = self.sector_angle() / pieces as f64;
-        let n = self.divisions.max(2);
+        let n = if self.divisions > 0 {
+            self.divisions.max(2)
+        } else {
+            sample::divisions(self.outer_radius(), span, sample::TOLERANCE, 48)
+        };
         let (ro, ri) = (self.outer_radius(), self.inner_radius());
         let arc = |r: f64| -> Vec<P2> {
             (0..=n)

@@ -25,6 +25,7 @@ pub struct Elbow {
     pub tangent: f64,
     /// Where the seams fall, degrees round from the heel. 180 puts them on the throat.
     pub seam: f64,
+    /// Points round the part; 0 works it out from the chord tolerance.
     pub divisions: usize,
 }
 
@@ -63,7 +64,7 @@ impl Elbow {
             pieces,
             tangent: 0.0,
             seam: 180.0,
-            divisions: 48,
+            divisions: 0,
         };
         if e.joint_angle() >= 180.0 {
             return Err(Error::invalid("elbow", "one joint cannot turn 180 degrees"));

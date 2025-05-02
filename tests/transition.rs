@@ -78,8 +78,9 @@ fn fewer_points_per_quarter() {
     let flat = t.flat().unwrap();
     assert_eq!(flat.b.len(), 13);
     assert_eq!(flat.a.len(), 6);
+    // Left at 0 the count comes from the chord tolerance: 12 a quarter at least.
     t.quarter = 0;
-    assert_eq!(t.flat().unwrap().b.len(), 5);
+    assert_eq!(t.flat().unwrap().b.len(), 49);
 }
 
 #[test]
@@ -123,7 +124,9 @@ fn cut_in_halves() {
     assert!(near(sum, whole, whole * 1e-9));
     // A centred part cuts into two halves that mirror each other.
     assert!(near(parts[0].area(), parts[1].area(), whole * 1e-9));
-    assert_eq!(parts[0].lines.len(), 26);
+    // A 500 round keeps its chords within half a millimetre with 16 points a
+    // quarter, so each half carries two fans of 17 lines.
+    assert_eq!(parts[0].lines.len(), 34);
     t.seam = Seam::Corner;
     let parts = t.patterns("hood").unwrap();
     let sum = parts[0].area() + parts[1].area();

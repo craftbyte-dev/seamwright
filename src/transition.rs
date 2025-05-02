@@ -14,6 +14,7 @@
 use crate::error::{Error, Result};
 use crate::geom::{p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
+use crate::sample;
 use crate::unfold::{unfold, Flat, Step};
 use std::f64::consts::FRAC_PI_2;
 
@@ -29,7 +30,8 @@ pub struct RectToRound {
     pub height: f64,
     /// How far the centre of the round stands off the centre of the rectangle.
     pub offset: P2,
-    /// Points along each quarter of the circle.
+    /// Points along each quarter of the circle; 0 works it out from the
+    /// chord tolerance.
     pub quarter: usize,
     pub seam: Seam,
     /// Cut the part in two, with a second seam opposite the first.
@@ -76,10 +78,18 @@ impl RectToRound {
             diameter,
             height,
             offset: P2::default(),
-            quarter: 12,
+            quarter: 0,
             seam: Seam::Side,
             halves: false,
         })
+    }
+
+    fn quarters(&self) -> usize {
+        if self.quarter > 0 {
+            self.quarter
+        } else {
+            sample::divisions(self.diameter / 2.0, 90.0, sample::TOLERANCE, 12)
+        }
     }
 
     fn corners(&self) -> [P3; 4] {
@@ -93,7 +103,7 @@ impl RectToRound {
     }
 
     fn circle(&self) -> Vec<P3> {
-        let q = self.quarter.max(1);
+        let q = self.quarters();
         let r = self.diameter / 2.0;
         (0..=4 * q)
             .map(|i| {
@@ -116,7 +126,7 @@ impl RectToRound {
     /// quarter k is the fan of corner k+1 and the flat side after it.
     fn piece(&self, from: usize, to: usize) -> (Vec<P3>, Vec<P3>, Vec<Step>) {
         let c = self.corners();
-        let q = self.quarter.max(1);
+        let q = self.quarters();
         let circle = self.circle()[from * q..=to * q].to_vec();
         let mut rect = Vec::new();
         let mut steps = Vec::new();
@@ -148,7 +158,7 @@ impl RectToRound {
     pub fn elements(&self) -> Vec<Element> {
         let c = self.corners();
         let circle = self.circle();
-        let q = self.quarter.max(1);
+        let q = self.quarters();
         let mut out = Vec::new();
         for (k, corner) in c.iter().enumerate() {
             let fan = circle.iter().enumerate().skip(k * q).take(q + 1);
@@ -183,7 +193,7 @@ impl RectToRound {
     }
 
     pub fn patterns(&self, name: &str) -> Result<Vec<Pattern>> {
-        let q = self.quarter.max(1);
+        let q = self.quarters();
         let pieces = self.pieces();
         let mut out = Vec::new();
         for (n, &(from, to)) in pieces.iter().enumerate() {

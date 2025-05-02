@@ -26,6 +26,7 @@ pub mod pattern;
 pub mod profile;
 pub mod rect;
 pub mod report;
+pub mod sample;
 pub mod seam;
 pub mod spec;
 pub mod svg;

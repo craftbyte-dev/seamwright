@@ -8,6 +8,7 @@
 use crate::error::{Error, Result};
 use crate::geom::{p2, P2};
 use crate::pattern::{LineKind, Pattern};
+use crate::sample;
 use std::f64::consts::TAU;
 
 /// Which face of the sheet a diameter was measured to.
@@ -57,7 +58,7 @@ pub struct Cylinder {
     pub top: Cut,
     /// Where the seam falls, in degrees round from the reference side.
     pub seam: f64,
-    /// Points along each cut edge.
+    /// Points along each cut edge; 0 works it out from the chord tolerance.
     pub divisions: usize,
 }
 
@@ -68,7 +69,7 @@ impl Cylinder {
             bottom,
             top,
             seam: 180.0,
-            divisions: 48,
+            divisions: 0,
         };
         c.validate()?;
         Ok(c)
@@ -123,7 +124,7 @@ impl Cylinder {
     /// The blank, seam at both ends, bottom cut along the lower edge.
     pub fn pattern(&self, name: &str) -> Pattern {
         let r = self.radius();
-        let n = self.divisions.max(4);
+        let n = sample::or_auto(self.divisions, r);
         let start = self.seam.to_radians();
         let along = |i: usize| (i as f64) / (n as f64) * TAU;
         let lower: Vec<P2> = (0..=n)

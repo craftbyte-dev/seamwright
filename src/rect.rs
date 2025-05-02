@@ -9,6 +9,7 @@
 use crate::error::{Error, Result};
 use crate::geom::{p2, P2};
 use crate::pattern::{LineKind, Pattern};
+use crate::sample;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RectElbow {
@@ -22,6 +23,7 @@ pub struct RectElbow {
     pub angle: f64,
     /// Straight length at each end.
     pub tangent: f64,
+    /// Points along each arc; 0 works it out from the chord tolerance.
     pub divisions: usize,
 }
 
@@ -51,7 +53,7 @@ impl RectElbow {
             throat,
             angle,
             tangent: 0.0,
-            divisions: 48,
+            divisions: 0,
         })
     }
 
@@ -80,7 +82,11 @@ impl RectElbow {
     /// One cheek, with the bend centre at the origin before it is moved, the
     /// first tangent running down from the start of the arc.
     pub fn cheek(&self, name: &str) -> Pattern {
-        let n = self.divisions.max(2);
+        let n = if self.divisions > 0 {
+            self.divisions.max(2)
+        } else {
+            sample::divisions(self.heel(), self.angle, sample::TOLERANCE, 48)
+        };
         let a = self.angle.to_radians();
         let (rt, rh, t) = (self.throat, self.heel(), self.tangent);
         // The arc runs anticlockwise from the +x axis; the first tangent hangs
