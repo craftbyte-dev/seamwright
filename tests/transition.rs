@@ -145,3 +145,20 @@ fn the_true_length_table() {
     assert_eq!(lines[2], format!("     1      1  {corner_to_middle:>11.1}"));
     assert!(lines[13].starts_with("seam "));
 }
+
+#[test]
+fn how_far_the_sides_lean() {
+    let t = RectToRound::new(600.0, 400.0, 250.0, 300.0).unwrap();
+    let s = t.side_slopes();
+    assert!(near(s[0], (75f64).atan2(300.0).to_degrees(), 1e-9), "{s:?}");
+    assert!(near(s[1], (175f64).atan2(300.0).to_degrees(), 1e-9));
+    assert!(near(s[0], s[2], 1e-12) && near(s[1], s[3], 1e-12));
+    let c = t.corner_slopes();
+    let run = 300f64.hypot(200.0) - 125.0;
+    assert!(near(c[0], run.atan2(300.0).to_degrees(), 0.5), "{c:?}");
+    // Moving the round toward +x stands the +x side up and lays the -x side down.
+    let mut t = t;
+    t.offset = p2(175.0, 0.0);
+    let s = t.side_slopes();
+    assert!(near(s[1], 0.0, 1e-9) && s[3] > 45.0, "{s:?}");
+}

@@ -1,0 +1,30 @@
+# Parapet coping and flashings for a flat roof, folded on the brake from
+# 1 mm aluminium in three metre lengths.
+
+[job]
+name = "parapet coping"
+material = "aluminium-5052"
+thickness = 1.0
+sheet = "3050 x 1525"
+
+[[part]]
+name = "coping"
+kind = "profile"
+profile = "50 90 200 90 50"
+length = 3000
+quantity = 4
+
+[[part]]
+name = "drip"
+kind = "profile"
+profile = "15 90 40 135 10"
+length = 3000
+quantity = 4
+
+[[part]]
+name = "z flashing"
+kind = "profile"
+profile = "25 90 40 -90 25"
+length = 3000
+radius = 1.5
+quantity = 2

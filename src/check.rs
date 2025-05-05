@@ -153,12 +153,11 @@ impl Checker<'_> {
     }
 
     fn transition(&mut self, part: &Part, t: &RectToRound) {
-        let rise = t.height;
-        let mut worst: f64 = 0.0;
-        for e in t.elements() {
-            let run = (e.length * e.length - rise * rise).max(0.0).sqrt();
-            worst = worst.max(run.atan2(rise).to_degrees());
-        }
+        let worst = t
+            .side_slopes()
+            .into_iter()
+            .chain(t.corner_slopes())
+            .fold(0.0, f64::max);
         if worst > TRANSITION_SLOPE_MAX {
             self.note(
                 Level::Warning,

@@ -1,0 +1,43 @@
+# The ductwork over a six burner range: a hood into round duct, two lengths
+# of pipe, a five piece elbow up through the ceiling and a cap on the roof.
+
+[job]
+name = "kitchen extract"
+material = "galvanized"
+gauge = 24
+sheet = "2440 x 1220"
+gap = 4
+
+[[part]]
+name = "hood"
+kind = "transition"
+width = 600
+length = 400
+diameter = 250
+height = 300
+joint = "lap 10"
+edges = { rectangle = "flange 25", round = "lap 25" }
+
+[[part]]
+name = "pipe"
+kind = "cylinder"
+diameter = 250
+height = 1000
+quantity = 2
+joint = "grooved 6"
+
+[[part]]
+name = "bend"
+kind = "elbow"
+diameter = 250
+radius = 375
+pieces = 5
+joint = "grooved 6"
+edges = { top = "lap 10" }
+
+[[part]]
+name = "cap"
+kind = "cone"
+base = 350
+height = 120
+joint = "lap 12"

@@ -1,0 +1,36 @@
+# A supply run: a 45 degree lateral off a 400 main, an offset reducer to
+# miss a beam, and a rectangular elbow on Pittsburgh corners.
+
+[job]
+name = "supply branch"
+material = "galvanized"
+gauge = 22
+sheet = "2440 x 1220"
+
+[[part]]
+name = "lateral"
+kind = "branch"
+main = 400
+diameter = 200
+angle = 45
+length = 500
+joint = "grooved 6"
+edges = { foot = "flange 10" }
+
+[[part]]
+name = "reducer"
+kind = "oblique"
+base = 400
+top = 250
+height = 300
+offset = [75, 0]
+joint = "grooved 6"
+
+[[part]]
+name = "elbow"
+kind = "rect-elbow"
+width = 400
+depth = 300
+radius = 150
+tangent = 50
+joint = "pittsburgh 8"

@@ -171,6 +171,36 @@ impl RectToRound {
         out
     }
 
+    /// How far each flat side leans from the axis, in degrees, sides facing
+    /// -y, +x, +y and -x: the run from the side to where its triangle meets
+    /// the circle, over the height.
+    pub fn side_slopes(&self) -> [f64; 4] {
+        let r = self.diameter / 2.0;
+        let (hw, hl) = (self.width / 2.0, self.length / 2.0);
+        let sides = [
+            (-self.offset.y, hl),
+            (self.offset.x, hw),
+            (self.offset.y, hl),
+            (-self.offset.x, hw),
+        ];
+        sides.map(|(centre, half)| (half - centre - r).abs().atan2(self.height).to_degrees())
+    }
+
+    /// How far each corner leans from the axis, along the line from the
+    /// corner to the point of the circle facing it.
+    pub fn corner_slopes(&self) -> [f64; 4] {
+        let r = self.diameter / 2.0;
+        let c = self.corners();
+        let mut out = [0.0; 4];
+        for (k, v) in out.iter_mut().enumerate() {
+            let a = (-45.0 + 90.0 * k as f64).to_radians();
+            let to = p2(self.offset.x + r * a.cos(), self.offset.y + r * a.sin());
+            let run = p2(c[k].x, c[k].y).dist(to);
+            *v = run.atan2(self.height).to_degrees();
+        }
+        out
+    }
+
     /// The true length of the seam, from the middle of the first side, or from
     /// its first corner, up to the circle.
     pub fn seam_length(&self) -> f64 {
