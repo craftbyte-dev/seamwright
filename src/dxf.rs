@@ -81,6 +81,9 @@ pub fn page(patterns: &[&Pattern]) -> String {
     o.pair(2, "ENTITIES");
     for p in patterns {
         o.polyline("CUT", &p.outline, true);
+        for h in &p.holes {
+            o.polyline("CUT", h, true);
+        }
         for l in &p.lines {
             o.polyline(layer(l.kind), &l.points, false);
         }

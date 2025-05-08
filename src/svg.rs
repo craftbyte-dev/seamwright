@@ -94,6 +94,13 @@ pub fn page(patterns: &[&Pattern], area: Bounds) -> String {
             r#"  <polygon points="{}" fill="none" stroke="black" stroke-width="0.5"/>"#,
             f.points(&p.outline)
         );
+        for h in &p.holes {
+            let _ = writeln!(
+                s,
+                r#"  <polygon class="hole" points="{}" fill="none" stroke="black" stroke-width="0.5"/>"#,
+                f.points(h)
+            );
+        }
         for l in &p.lines {
             let _ = writeln!(
                 s,

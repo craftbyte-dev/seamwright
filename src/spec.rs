@@ -154,6 +154,12 @@ pub enum Kind {
         pieces: usize,
         tangent: f64,
     },
+    Flashing {
+        diameter: f64,
+        pitch: f64,
+        collar: f64,
+        plate: (f64, f64),
+    },
     Hopper {
         width: f64,
         length: f64,
@@ -231,7 +237,7 @@ pub fn parse_sheet(text: &str, unit: Unit) -> Result<(f64, f64)> {
 }
 
 /// The fields each kind of part takes beyond its name, kind and quantity.
-const FIELDS: [(&str, &[&str]); 9] = [
+const FIELDS: [(&str, &[&str]); 10] = [
     (
         "cylinder",
         &["diameter", "height", "tilt", "joint", "edges"],
@@ -254,6 +260,12 @@ const FIELDS: [(&str, &[&str]); 9] = [
         "elbow",
         &[
             "diameter", "radius", "angle", "pieces", "tangent", "joint", "edges",
+        ],
+    ),
+    (
+        "flashing",
+        &[
+            "diameter", "angle", "height", "width", "length", "joint", "edges",
         ],
     ),
     (
@@ -419,6 +431,12 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             angle: r.angle(&raw.angle, Some(90.0))?,
             pieces: count(raw.pieces, 5),
             tangent: r.or(&raw.tangent, 0.0)?,
+        },
+        "flashing" => Kind::Flashing {
+            diameter: r.need("diameter", &raw.diameter)?,
+            pitch: r.angle(&raw.angle, None)?,
+            collar: r.need("height", &raw.height)?,
+            plate: (r.need("width", &raw.width)?, r.need("length", &raw.length)?),
         },
         "hopper" => Kind::Hopper {
             width: r.need("width", &raw.width)?,

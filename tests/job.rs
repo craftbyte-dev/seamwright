@@ -258,3 +258,22 @@ fn hoppers_whole_or_in_sides() {
     let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"b\"\nkind = \"hopper\"\nwidth = 9\nlength = 9\nheight = 9\n").unwrap_err();
     assert_eq!(e.to_string(), "part \"b\": part: needs an outlet");
 }
+
+#[test]
+fn a_roof_flashing() {
+    let j = job("[[part]]\nname = \"vent\"\nkind = \"flashing\"\ndiameter = 99\nangle = 30\nheight = 150\nwidth = 400\nlength = 500\njoint = \"lap 10\"\nedges = { top = \"hem 8\" }\n");
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[0].pattern.name, "vent collar");
+    assert_eq!(p[1].pattern.name, "vent plate");
+    assert_eq!(p[1].pattern.holes.len(), 1);
+    let seams = p[0]
+        .pattern
+        .lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Seam)
+        .count();
+    assert_eq!(seams, 2);
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"v\"\nkind = \"flashing\"\ndiameter = 99\nheight = 150\nwidth = 400\nlength = 500\n").unwrap_err();
+    assert_eq!(e.to_string(), "part \"v\": part: needs an angle");
+}

@@ -52,6 +52,8 @@ pub struct Pattern {
     pub lines: Vec<Line>,
     pub labels: Vec<Label>,
     pub edges: Vec<Edge>,
+    /// Closed cut lines inside the outline, such as the hole for a pipe.
+    pub holes: Vec<Vec<P2>>,
 }
 
 impl Pattern {
@@ -66,6 +68,7 @@ impl Pattern {
             lines: Vec::new(),
             labels: Vec::new(),
             edges: Vec::new(),
+            holes: Vec::new(),
         }
     }
 
@@ -181,13 +184,20 @@ impl Pattern {
     }
 
     /// The area of sheet the pattern takes, in square millimetres.
+    /// Cut a hole inside the outline.
+    pub fn hole(&mut self, points: Vec<P2>) {
+        self.holes.push(points);
+    }
+
+    /// The area of metal in the blank: the outline less its holes.
     pub fn area(&self) -> f64 {
-        signed_area(&self.outline).abs()
+        let holes: f64 = self.holes.iter().map(|h| signed_area(h).abs()).sum();
+        signed_area(&self.outline).abs() - holes
     }
 
     /// The length of cut around the outline.
     pub fn cut_length(&self) -> f64 {
-        perimeter(&self.outline)
+        perimeter(&self.outline) + self.holes.iter().map(|h| perimeter(h)).sum::<f64>()
     }
 
     pub fn bounds(&self) -> Bounds {
@@ -209,6 +219,11 @@ impl Pattern {
         }
         for l in &mut self.labels {
             l.at = f(l.at);
+        }
+        for h in &mut self.holes {
+            for p in h {
+                *p = f(*p);
+            }
         }
         for e in &mut self.edges {
             e.start = f(e.start);

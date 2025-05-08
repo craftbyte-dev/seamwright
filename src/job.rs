@@ -6,6 +6,7 @@ use crate::cone::Cone;
 use crate::cylinder::{Cut, Cylinder};
 use crate::elbow::Elbow;
 use crate::error::{PartContext, Result};
+use crate::flashing::Flashing;
 use crate::geom::p2;
 use crate::hopper::Hopper;
 use crate::oblique::Oblique;
@@ -127,6 +128,25 @@ impl Job {
                     .map(|g| piece(g.pattern, g.quantity))
                     .collect()
             }
+            Kind::Flashing {
+                diameter,
+                pitch,
+                collar,
+                plate,
+            } => {
+                let f = Flashing::new(self.mean(*diameter), *pitch, *collar, *plate)?;
+                let mut c = f.collar_pattern(&format!("{name} collar"))?;
+                if let Some(j) = part.joint {
+                    seam::join(&mut c, j, "seam start", "seam end")?;
+                }
+                for (edge, finish) in &part.edges {
+                    seam::extend_edge(&mut c, edge, finish.allowances().0)?;
+                }
+                vec![
+                    piece(c, 1),
+                    piece(f.plate_pattern(&format!("{name} plate")), 1),
+                ]
+            }
             Kind::Hopper {
                 width,
                 length,
@@ -218,8 +238,9 @@ impl Job {
             }
         };
         let mut pieces = pieces;
+        let handled = matches!(part.kind, Kind::Flashing { .. });
         let own_joint = matches!(part.kind, Kind::RectElbow { .. });
-        for piece in pieces.iter_mut().filter(|p| !p.template) {
+        for piece in pieces.iter_mut().filter(|p| !p.template && !handled) {
             if let (Some(j), false) = (part.joint, own_joint) {
                 seam::join(&mut piece.pattern, j, "seam start", "seam end")?;
             }
