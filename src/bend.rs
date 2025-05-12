@@ -133,3 +133,71 @@ pub fn k_from_test_strip(
     let setback = (angle.to_radians() / 2.0).tan() * (radius + thickness);
     k_from_allowance(2.0 * setback - deduction, angle, radius, thickness)
 }
+
+/// What springback does to a bend in a material, by Gardiner's relation for
+/// a sheet bent in pure bending: with x = R Y / (E T), a bend formed at
+/// radius R springs out to R / (4x^3 - 3x + 1). The neutral axis keeps its
+/// length, so the angle opens in the same ratio as the radius to the middle
+/// of the sheet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Springback {
+    /// The inside radius to form, so the part springs out to the radius drawn.
+    pub formed_radius: f64,
+    /// Final angle over formed angle, below one.
+    pub factor: f64,
+}
+
+impl Springback {
+    /// The springback of a bend drawn at inside radius `radius` in sheet of
+    /// `thickness`, for a material of yield `yield_strength` and modulus `modulus`.
+    pub fn new(
+        radius: f64,
+        thickness: f64,
+        yield_strength: f64,
+        modulus: f64,
+    ) -> Result<Springback> {
+        if !(thickness > 0.0 && yield_strength > 0.0 && modulus > 0.0)
+            || radius.is_nan()
+            || radius < 0.0
+        {
+            return Err(Error::invalid(
+                "springback",
+                "needs a radius, a thickness and the material's strength",
+            ));
+        }
+        let ratio = |formed: f64| {
+            let x = formed * yield_strength / (modulus * thickness);
+            4.0 * x.powi(3) - 3.0 * x + 1.0
+        };
+        // The drawn radius grows without end as x nears a half, where the bend
+        // is all elastic and springs straight; the formed radius stays below it.
+        let formed_max = 0.5 * modulus * thickness / yield_strength;
+        let (mut lo, mut hi) = (0.0, radius.min(formed_max));
+        for _ in 0..100 {
+            let mid = (lo + hi) / 2.0;
+            if mid / ratio(mid) < radius {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let formed = (lo + hi) / 2.0;
+        let half = thickness / 2.0;
+        let factor = (formed + half) / (radius + half);
+        if factor < 0.5 {
+            return Err(Error::invalid(
+                "springback",
+                format!("a {radius} radius springs more than half way back: roll it instead"),
+            ));
+        }
+        Ok(Springback {
+            formed_radius: formed,
+            factor,
+        })
+    }
+
+    /// The angle to bend to so the part springs back to `angle`.
+    pub fn bend_to(&self, angle: f64) -> f64 {
+        angle / self.factor
+    }
+}

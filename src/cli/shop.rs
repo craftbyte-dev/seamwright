@@ -1,7 +1,7 @@
 //! Commands for one bend, one profile or a gauge table, with no job file.
 
 use super::{io, places};
-use crate::bend::Bend;
+use crate::bend::{Bend, Springback};
 use crate::error::Result;
 use crate::gauge::GaugeSystem;
 use crate::material::Material;
@@ -109,7 +109,19 @@ pub fn bend(a: BendArgs, out: &mut dyn Write) -> Result<()> {
     ] {
         writeln!(out, "{what:<16} {} {}", s.len(v), s.unit.name()).map_err(io)?;
     }
-    Ok(())
+    let m = s.material;
+    match Springback::new(r, s.thickness, m.yield_strength, m.modulus) {
+        Ok(sb) => writeln!(
+            out,
+            "{:<16} bend to {} deg at radius {} {}",
+            "springback",
+            num((sb.bend_to(b.angle) * 100.0).round() / 100.0),
+            s.len(sb.formed_radius),
+            s.unit.name()
+        ),
+        Err(e) => writeln!(out, "{:<16} {}", "springback", e.root()),
+    }
+    .map_err(io)
 }
 
 pub fn gauges(a: GaugesArgs, out: &mut dyn Write) -> Result<()> {

@@ -86,8 +86,9 @@ fn a_profile_blank_with_bend_lines() {
         .filter(|l| l.kind == LineKind::Bend)
         .collect();
     assert_eq!(bends.len(), 2);
-    assert_eq!(p.labels[0].text, "UP 90");
-    assert_eq!(p.labels[1].text, "DN 90");
+    // Mild steel at a radius of one thickness springs back a quarter degree.
+    assert_eq!(p.labels[0].text, "UP 90 to 90.2");
+    assert_eq!(p.labels[1].text, "DN 90 to 90.2");
 }
 
 #[test]

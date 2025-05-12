@@ -1,6 +1,7 @@
 //! Turning a job into patterns: every part brought to the mean line of the
 //! sheet and laid out flat.
 
+use crate::bend::Springback;
 use crate::branch::Branch;
 use crate::cone::Cone;
 use crate::cylinder::{Cut, Cylinder};
@@ -34,6 +35,15 @@ impl Job {
     pub fn k_at(&self, radius: f64) -> f64 {
         self.k
             .unwrap_or_else(|| self.material.k_factor(radius, self.thickness))
+    }
+
+    /// The angle to bend to so a bend at inside radius `radius` springs back
+    /// to `angle`, when the material's springback is worth a tenth of a degree.
+    pub fn bend_to(&self, angle: f64, radius: f64) -> Option<f64> {
+        let m = self.material;
+        let s = Springback::new(radius, self.thickness, m.yield_strength, m.modulus).ok()?;
+        let to = s.bend_to(angle);
+        (to - angle >= 0.05).then_some(to)
     }
 
     /// The inside radius of a brake bend when a part names none: the
@@ -229,9 +239,13 @@ impl Job {
                         vec![p2(b.center, 0.0), p2(b.center, *length)],
                     );
                     let way = if b.up { "UP" } else { "DN" };
+                    let to = self
+                        .bend_to(b.angle, r)
+                        .map(|a| format!(" to {:.1}", a))
+                        .unwrap_or_default();
                     p.label(
                         p2(b.center, *length / 2.0),
-                        format!("{way} {}", crate::svg::num(b.angle)),
+                        format!("{way} {}{to}", crate::svg::num(b.angle)),
                     );
                 }
                 vec![piece(p, 1)]

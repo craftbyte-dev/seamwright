@@ -42,6 +42,7 @@ allowance        4.712 mm
 outside setback  4 mm
 inside setback   2 mm
 deduction        3.288 mm
+springback       bend to 90.22 deg at radius 1.993 mm
 ";
     assert_eq!(r.out, want);
 }
@@ -373,4 +374,21 @@ fn checking_a_job() {
     let r = run(&["check", dir.join("none.toml").to_str().unwrap()]);
     assert_eq!(r.code, FAILED);
     assert!(r.err.starts_with("seamwright: spec: "));
+}
+
+#[test]
+fn a_bend_too_open_to_form() {
+    let r = run(&[
+        "bend",
+        "--angle",
+        "30",
+        "--radius",
+        "3000",
+        "--thickness",
+        "1",
+        "--material",
+        "aluminium-6061",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(r.out.ends_with("springback       springback: a 3000 radius springs more than half way back: roll it instead\n"), "{}", r.out);
 }
