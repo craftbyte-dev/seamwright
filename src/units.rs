@@ -146,6 +146,30 @@ pub fn format_length(mm: f64, unit: Unit, places: usize) -> String {
     s
 }
 
+/// The denominators a fraction may be printed to.
+pub const DENOMINATORS: [u32; 5] = [2, 4, 8, 16, 32];
+
+/// Check a denominator for printing fractions of an inch.
+pub fn check_denominator(d: u32) -> Result<u32> {
+    if DENOMINATORS.contains(&d) {
+        Ok(d)
+    } else {
+        Err(Error::invalid(
+            "fractions",
+            format!("{d} is not one of 2, 4, 8, 16 or 32"),
+        ))
+    }
+}
+
+/// Print a length for the shop: a fraction of an inch when the job works in
+/// inches and asks for fractions, otherwise a decimal to `places`.
+pub fn shop_length(mm: f64, unit: Unit, places: usize, fractions: Option<u32>) -> String {
+    match (unit, fractions) {
+        (Unit::Inch, Some(d)) => format_fraction(mm, d),
+        _ => format_length(mm, unit, places),
+    }
+}
+
 /// Print inches to the nearest `1/denominator`, as `1-3/8` or `15/16`.
 pub fn format_fraction(mm: f64, denominator: u32) -> String {
     let inches = mm / MM_PER_INCH;

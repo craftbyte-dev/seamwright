@@ -110,3 +110,22 @@ fn csv_output() {
     );
     assert!(lines[3].starts_with("tee hole,tee,1,") && lines[3].ends_with(",true"));
 }
+
+#[test]
+fn an_inch_list_in_fractions() {
+    let job = Job::parse(
+        "[job]\nname = \"flue\"\nunits = \"in\"\nfractions = 16\nmaterial = \"stainless\"\nthickness = 0.03\n[[part]]\nkind = \"cylinder\"\ndiameter = 6\nheight = 24\n",
+    )
+    .unwrap();
+    assert_eq!(job.fractions, Some(16));
+    let s = text(&job, &rows(&job, &job.pieces().unwrap()));
+    // 6.03 in round rolls from a blank 18.94 in long: 18-15/16.
+    assert!(s.contains(" 18-15/16 x 24 "), "{s}");
+    assert!(s.contains("stainless-304 0.03 in\n"));
+    let e =
+        Job::parse("[job]\nname = \"f\"\nfractions = 16\nmaterial = \"steel\"\nthickness = 1\n")
+            .unwrap_err();
+    assert_eq!(e.to_string(), "job: fractions are for jobs in inches");
+    let e = Job::parse("[job]\nname = \"f\"\nunits = \"in\"\nfractions = 12\nmaterial = \"steel\"\nthickness = 0.05\n").unwrap_err();
+    assert!(e.to_string().starts_with("fractions: 12 is not one of"));
+}

@@ -392,3 +392,54 @@ fn a_bend_too_open_to_form() {
     assert_eq!(r.code, OK, "{}", r.err);
     assert!(r.out.ends_with("springback       springback: a 3000 radius springs more than half way back: roll it instead\n"), "{}", r.out);
 }
+
+#[test]
+fn a_profile_in_sixteenths() {
+    let r = run(&[
+        "profile",
+        "1 90 2 90 1",
+        "--radius",
+        "1/16",
+        "--thickness",
+        "0.0598",
+        "--units",
+        "in",
+        "--fractions",
+        "16",
+        "--k",
+        "0.44",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], "blank 3-13/16 in long", "{}", r.out);
+    assert!(lines[1].starts_with("bend 1  UP 90  at "));
+    let r = run(&[
+        "bend",
+        "--angle",
+        "90",
+        "--radius",
+        "2",
+        "--thickness",
+        "2",
+        "--fractions",
+        "16",
+    ]);
+    assert_eq!(
+        r.err,
+        "seamwright: fractions: fractions are for lengths in inches\n"
+    );
+    let r = run(&[
+        "bend",
+        "--angle",
+        "90",
+        "--radius",
+        "1/8",
+        "--thickness",
+        "1/16",
+        "--units",
+        "in",
+        "--fractions",
+        "5",
+    ]);
+    assert_eq!(r.code, FAILED);
+}

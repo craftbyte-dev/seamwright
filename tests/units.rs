@@ -110,3 +110,16 @@ fn printing_fractions() {
     assert_eq!(format_fraction(0.97 * MM_PER_INCH, 32), "31/32");
     assert_eq!(format_fraction(0.97 * MM_PER_INCH, 16), "1");
 }
+
+#[test]
+fn shop_lengths() {
+    use seamwright::units::{check_denominator, shop_length};
+    assert_eq!(shop_length(619.125, Unit::Inch, 3, Some(16)), "24-3/8");
+    assert_eq!(shop_length(619.125, Unit::Inch, 3, None), "24.375");
+    assert_eq!(shop_length(619.125, Unit::Mm, 1, Some(16)), "619.1");
+    assert_eq!(check_denominator(16).unwrap(), 16);
+    assert_eq!(
+        check_denominator(10).unwrap_err().to_string(),
+        "fractions: 10 is not one of 2, 4, 8, 16 or 32"
+    );
+}

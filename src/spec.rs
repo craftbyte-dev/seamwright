@@ -28,7 +28,7 @@ use crate::geom::{p2, P2};
 use crate::material::Material;
 use crate::nest::Stock;
 use crate::seam::Seam;
-use crate::units::{parse_angle, parse_length, Unit};
+use crate::units::{check_denominator, parse_angle, parse_length, Unit};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -67,6 +67,8 @@ struct RawJob {
     gap: Option<Value>,
     #[serde(default)]
     margin: Option<Value>,
+    #[serde(default)]
+    fractions: Option<u32>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -213,6 +215,8 @@ pub struct Job {
     pub faces: Faces,
     /// The stock sheet to nest on, when the job names one.
     pub sheet: Option<Stock>,
+    /// For a job in inches, print sizes to this fraction of an inch.
+    pub fractions: Option<u32>,
     pub parts: Vec<Part>,
 }
 
@@ -578,7 +582,12 @@ impl Job {
             }
             None => None,
         };
+        let fractions = raw.job.fractions.map(check_denominator).transpose()?;
+        if fractions.is_some() && unit != Unit::Inch {
+            return Err(Error::invalid("job", "fractions are for jobs in inches"));
+        }
         Ok(Job {
+            fractions,
             name: raw.job.name,
             unit,
             material,

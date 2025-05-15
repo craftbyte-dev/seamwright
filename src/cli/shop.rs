@@ -7,7 +7,9 @@ use crate::gauge::GaugeSystem;
 use crate::material::Material;
 use crate::profile::{Dimensions, Profile};
 use crate::svg::num;
-use crate::units::{format_length, parse_angle, parse_length, Unit};
+use crate::units::{
+    check_denominator, format_length, parse_angle, parse_length, shop_length, Unit,
+};
 use clap::Args;
 use std::io::Write;
 
@@ -23,6 +25,9 @@ pub struct Sheet {
     material: String,
     #[arg(long, default_value = "mm")]
     units: String,
+    /// In inches, print lengths to this fraction: 2, 4, 8, 16 or 32
+    #[arg(long)]
+    fractions: Option<u32>,
 }
 
 #[derive(Args, Debug)]
@@ -59,6 +64,7 @@ pub struct ProfileArgs {
 
 struct Read {
     unit: Unit,
+    fractions: Option<u32>,
     material: &'static Material,
     thickness: f64,
     k: Option<f64>,
@@ -67,8 +73,16 @@ struct Read {
 impl Sheet {
     fn read(&self) -> Result<Read> {
         let unit = Unit::from_name(&self.units)?;
+        let fractions = self.fractions.map(check_denominator).transpose()?;
+        if fractions.is_some() && unit != Unit::Inch {
+            return Err(crate::error::Error::invalid(
+                "fractions",
+                "fractions are for lengths in inches",
+            ));
+        }
         Ok(Read {
             unit,
+            fractions,
             material: Material::by_name(&self.material)?,
             thickness: parse_length(&self.thickness, unit)?,
             k: self.k,
@@ -83,7 +97,7 @@ impl Read {
     }
 
     fn len(&self, v: f64) -> String {
-        format_length(v, self.unit, places(self.unit))
+        shop_length(v, self.unit, places(self.unit), self.fractions)
     }
 }
 

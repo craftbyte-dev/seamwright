@@ -2,7 +2,7 @@
 
 use crate::job::Piece;
 use crate::spec::Job;
-use crate::units::{format_length, Unit};
+use crate::units::{format_length, shop_length, Unit};
 use std::fmt::Write;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -84,6 +84,7 @@ pub fn mass_in(kg: f64, unit: Unit) -> (f64, &'static str) {
 
 fn thickness_line(job: &Job) -> String {
     let t = format_length(job.thickness, job.unit, crate::cli::places(job.unit));
+    // Sheet is called up in decimals, even in a shop that works in fractions.
     match job.gauge {
         Some(g) => format!("{} {g} gauge ({t} {})", job.material.name, job.unit.name()),
         None => format!("{} {t} {}", job.material.name, job.unit.name()),
@@ -93,7 +94,7 @@ fn thickness_line(job: &Job) -> String {
 /// The cut list as a table to print.
 pub fn text(job: &Job, rows: &[Row]) -> String {
     let u = job.unit;
-    let len = |v: f64| format_length(v, u, 1);
+    let len = |v: f64| shop_length(v, u, 1, job.fractions);
     let mut s = String::new();
     let _ = writeln!(s, "{}", job.name);
     let _ = writeln!(s, "{}", thickness_line(job));
