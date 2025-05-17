@@ -14,6 +14,7 @@ pub mod cylinder;
 pub mod dxf;
 pub mod elbow;
 pub mod error;
+pub mod export;
 pub mod flashing;
 pub mod gauge;
 pub mod geom;

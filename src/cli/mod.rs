@@ -45,6 +45,8 @@ enum Command {
     Nest(jobs::NestArgs),
     /// Draw the pieces of a job as SVG, full size
     Draw(jobs::DrawArgs),
+    /// Write every piece of a job, with its geometry, as JSON
+    Export(jobs::ExportArgs),
 }
 
 /// Run the command line on `args`, the program name first, and give the exit code.
@@ -74,6 +76,7 @@ pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Command::List(a) => jobs::list(a, out).map(|()| OK),
         Command::Nest(a) => jobs::nest(a, out).map(|()| OK),
         Command::Draw(a) => jobs::draw(a, out).map(|()| OK),
+        Command::Export(a) => jobs::export(a, out).map(|()| OK),
     };
     match done {
         Ok(code) => code,

@@ -58,6 +58,26 @@ pub struct DrawArgs {
     format: String,
 }
 
+#[derive(Args, Debug)]
+pub struct ExportArgs {
+    spec: PathBuf,
+    /// Write the JSON to this file rather than standard output
+    #[arg(short, long)]
+    out: Option<PathBuf>,
+}
+
+pub fn export(a: ExportArgs, out: &mut dyn Write) -> Result<()> {
+    let job = read_job(&a.spec)?;
+    let text = crate::export::job_json(&job, &job.pieces()?);
+    match &a.out {
+        Some(path) => {
+            std::fs::write(path, text).map_err(io)?;
+            writeln!(out, "wrote {}", path.display()).map_err(io)
+        }
+        None => out.write_all(text.as_bytes()).map_err(io),
+    }
+}
+
 /// Print every finding and give the exit code: findings with an error fail,
 /// warnings alone give FINDINGS.
 pub fn check(a: CheckArgs, out: &mut dyn Write) -> Result<i32> {
