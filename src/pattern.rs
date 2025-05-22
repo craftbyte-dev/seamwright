@@ -11,6 +11,9 @@ pub enum LineKind {
     Mark,
     /// The edge of a seam allowance, the true line of the part.
     Seam,
+    /// A cut inside the blank that does not close, such as the joint
+    /// between two gores cut from one strip.
+    Cut,
 }
 
 impl LineKind {
@@ -19,6 +22,7 @@ impl LineKind {
             LineKind::Bend => "bend",
             LineKind::Mark => "mark",
             LineKind::Seam => "seam",
+            LineKind::Cut => "cut",
         }
     }
 }
@@ -197,7 +201,13 @@ impl Pattern {
 
     /// The length of cut around the outline.
     pub fn cut_length(&self) -> f64 {
-        perimeter(&self.outline) + self.holes.iter().map(|h| perimeter(h)).sum::<f64>()
+        let open: f64 = self
+            .lines
+            .iter()
+            .filter(|l| l.kind == LineKind::Cut)
+            .map(|l| crate::geom::path_length(&l.points))
+            .sum();
+        perimeter(&self.outline) + self.holes.iter().map(|h| perimeter(h)).sum::<f64>() + open
     }
 
     pub fn bounds(&self) -> Bounds {

@@ -63,6 +63,7 @@ fn style(kind: LineKind) -> &'static str {
         LineKind::Bend => r##"stroke="#c0392b" stroke-dasharray="6 3""##,
         LineKind::Mark => r##"stroke="#2471a3" stroke-width="0.25""##,
         LineKind::Seam => r##"stroke="#1e8449" stroke-dasharray="2 2""##,
+        LineKind::Cut => r##"stroke="black" stroke-width="0.5""##,
     }
 }
 

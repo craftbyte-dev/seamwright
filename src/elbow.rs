@@ -9,7 +9,9 @@
 
 use crate::cylinder::{Cut, Cylinder};
 use crate::error::{Error, Result};
-use crate::pattern::Pattern;
+use crate::geom::p2;
+use crate::pattern::{LineKind, Pattern};
+use crate::sample;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Elbow {
@@ -115,6 +117,42 @@ impl Elbow {
         c.seam = self.seam;
         c.divisions = self.divisions;
         Ok(c)
+    }
+
+    /// Every gore cut from one rolled strip, as the circumference wide. Each
+    /// gore is turned end for end from the one before, so neighbours share
+    /// the wave of their joint and nothing is wasted between them; the seams
+    /// then fall on throat and heel by turns when the elbow is put together.
+    pub fn strip(&self, name: &str) -> Result<Pattern> {
+        // The gores must be makeable before they can share a strip.
+        self.gores(name)?;
+        let r = self.diameter / 2.0;
+        let rise = r * self.half_tan();
+        let n = sample::or_auto(self.divisions, r);
+        let width = std::f64::consts::PI * self.diameter;
+        let total = self.centreline();
+        let mut p = Pattern::rectangle(format!("{name} strip"), width, total);
+        p.name_edge("bottom", p2(0.0, 0.0), p2(width, 0.0));
+        p.name_edge("seam end", p2(width, 0.0), p2(width, total));
+        p.name_edge("top", p2(width, total), p2(0.0, total));
+        p.name_edge("seam start", p2(0.0, total), p2(0.0, 0.0));
+        let seam = self.seam.to_radians();
+        let mut at = self.half_length();
+        for joint in 0..self.pieces - 1 {
+            // The cut rises toward the heel of the gore below it; turning the
+            // next gore end for end puts its own heel on the other side.
+            let sign = if joint % 2 == 0 { 1.0 } else { -1.0 };
+            let wave = (0..=n)
+                .map(|i| {
+                    let u = width * i as f64 / n as f64;
+                    p2(u, at + sign * rise * (seam + u / r).cos())
+                })
+                .collect();
+            p.line(LineKind::Cut, wave);
+            at += self.full_length();
+        }
+        p.label(p2(width / 2.0, total / 2.0), p.name.clone());
+        Ok(p)
     }
 
     /// The gores, half gores first.

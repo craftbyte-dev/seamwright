@@ -76,3 +76,17 @@ fn pairs_ignore_a_dangling_line() {
     assert_eq!(pairs("  0\nEOF\n999"), vec![(0, "EOF".into())]);
     assert_eq!(pairs("x\ny\n"), vec![]);
 }
+
+#[test]
+fn open_cuts_go_on_the_cut_layer() {
+    let mut p = Pattern::rectangle("strip", 100.0, 100.0);
+    p.line(LineKind::Cut, vec![p2(0.0, 50.0), p2(100.0, 50.0)]);
+    let v = pairs(&pattern(&p));
+    let cut_polylines = v
+        .windows(2)
+        .filter(|w| w[0] == (0, "POLYLINE".into()) && w[1] == (8, "CUT".into()))
+        .count();
+    assert_eq!(cut_polylines, 2);
+    assert_eq!(p.cut_length(), 500.0);
+    assert!(seamwright::svg::pattern(&p).contains(r#"class="cut""#));
+}

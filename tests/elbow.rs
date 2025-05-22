@@ -94,3 +94,45 @@ fn bad_elbows() {
     let e = Elbow::new(100.0, 100.0, 180.0, 2).unwrap_err();
     assert_eq!(e.to_string(), "elbow: one joint cannot turn 180 degrees");
 }
+
+#[test]
+fn every_gore_from_one_strip() {
+    let e = Elbow::new(250.0, 375.0, 90.0, 5).unwrap();
+    let strip = e.strip("bend").unwrap();
+    assert_eq!(strip.name, "bend strip");
+    let gores: f64 = e
+        .gores("bend")
+        .unwrap()
+        .iter()
+        .map(|g| g.pattern.area() * g.quantity as f64)
+        .sum();
+    // Nothing is lost between the gores: the strip is their area exactly.
+    assert!(
+        near(strip.area(), gores, gores * 1e-9),
+        "{} {gores}",
+        strip.area()
+    );
+    let cuts: Vec<_> = strip
+        .lines
+        .iter()
+        .filter(|l| l.kind == seamwright::pattern::LineKind::Cut)
+        .collect();
+    assert_eq!(cuts.len(), 4);
+    // Neighbouring joints wave opposite ways.
+    let rise = 125.0 * 11.25f64.to_radians().tan();
+    let first = cuts[0].points[0].y - e.half_length();
+    let second = cuts[1].points[0].y - e.half_length() - e.full_length();
+    assert!(
+        near(first, -second, 1e-9) && near(first.abs(), rise, 1e-9),
+        "{first} {second}"
+    );
+    assert!(strip.cut_length() > 2.0 * (250.0 * PI + e.centreline()) + 4.0 * 250.0 * PI);
+}
+
+#[test]
+fn a_strip_needs_makeable_gores() {
+    let e = Elbow::new(300.0, 100.0, 90.0, 5).unwrap();
+    assert!(e.strip("tight").is_err());
+    let mitre = Elbow::new(100.0, 100.0, 90.0, 2).unwrap();
+    assert_eq!(mitre.strip("m").unwrap().lines.len(), 1);
+}

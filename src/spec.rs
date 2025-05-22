@@ -100,6 +100,7 @@ struct RawPart {
     depth: Option<Value>,
     outlet: Option<[Value; 2]>,
     separate: Option<bool>,
+    strip: Option<bool>,
 }
 
 /// Which face of the sheet the sizes of a job are measured to.
@@ -155,6 +156,8 @@ pub enum Kind {
         angle: f64,
         pieces: usize,
         tangent: f64,
+        /// Cut every gore from one strip rather than one by one.
+        strip: bool,
     },
     Flashing {
         diameter: f64,
@@ -263,7 +266,7 @@ const FIELDS: [(&str, &[&str]); 10] = [
     (
         "elbow",
         &[
-            "diameter", "radius", "angle", "pieces", "tangent", "joint", "edges",
+            "diameter", "radius", "angle", "pieces", "tangent", "strip", "joint", "edges",
         ],
     ),
     (
@@ -330,6 +333,7 @@ impl RawPart {
         note("depth", self.depth.is_some());
         note("outlet", self.outlet.is_some());
         note("separate", self.separate.is_some());
+        note("strip", self.strip.is_some());
         out
     }
 }
@@ -435,6 +439,7 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             angle: r.angle(&raw.angle, Some(90.0))?,
             pieces: count(raw.pieces, 5),
             tangent: r.or(&raw.tangent, 0.0)?,
+            strip: raw.strip.unwrap_or(false),
         },
         "flashing" => Kind::Flashing {
             diameter: r.need("diameter", &raw.diameter)?,

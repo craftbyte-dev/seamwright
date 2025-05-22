@@ -278,3 +278,27 @@ fn a_roof_flashing() {
     let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"v\"\nkind = \"flashing\"\ndiameter = 99\nheight = 150\nwidth = 400\nlength = 500\n").unwrap_err();
     assert_eq!(e.to_string(), "part \"v\": part: needs an angle");
 }
+
+#[test]
+fn elbow_gores_from_a_strip() {
+    let j = job("[[part]]\nname = \"bend\"\nkind = \"elbow\"\ndiameter = 199\nradius = 300\npieces = 4\nstrip = true\nquantity = 2\njoint = \"grooved 5\"\n");
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0].pattern.name, "bend strip");
+    assert_eq!(p[0].quantity, 2);
+    let cuts = p[0]
+        .pattern
+        .lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Cut)
+        .count();
+    assert_eq!(cuts, 3);
+    // The grooved seam runs the length of the strip, both edges.
+    let seams = p[0]
+        .pattern
+        .lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Seam)
+        .count();
+    assert_eq!(seams, 2);
+}

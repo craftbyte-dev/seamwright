@@ -22,6 +22,7 @@ fn layer(kind: LineKind) -> &'static str {
         LineKind::Bend => "BEND",
         LineKind::Mark => "MARK",
         LineKind::Seam => "SEAM",
+        LineKind::Cut => "CUT",
     }
 }
 

@@ -130,13 +130,18 @@ impl Job {
                 angle,
                 pieces,
                 tangent,
+                strip,
             } => {
                 let mut e = Elbow::new(self.mean(*diameter), *radius, *angle, *pieces)?;
                 e.tangent = *tangent;
-                e.gores(name)?
-                    .into_iter()
-                    .map(|g| piece(g.pattern, g.quantity))
-                    .collect()
+                if *strip {
+                    vec![piece(e.strip(name)?, 1)]
+                } else {
+                    e.gores(name)?
+                        .into_iter()
+                        .map(|g| piece(g.pattern, g.quantity))
+                        .collect()
+                }
             }
             Kind::Flashing {
                 diameter,

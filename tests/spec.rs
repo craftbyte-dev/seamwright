@@ -67,7 +67,8 @@ fn a_whole_job() {
             radius: 375.0,
             angle: 90.0,
             pieces: 5,
-            tangent: 0.0
+            tangent: 0.0,
+            strip: false
         }
     );
     assert_eq!(
