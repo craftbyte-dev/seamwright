@@ -47,6 +47,8 @@ enum Command {
     Draw(jobs::DrawArgs),
     /// Write every piece of a job, with its geometry, as JSON
     Export(jobs::ExportArgs),
+    /// Print a reference job showing every kind of part and every field
+    Format,
 }
 
 /// Run the command line on `args`, the program name first, and give the exit code.
@@ -77,6 +79,10 @@ pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Command::Nest(a) => jobs::nest(a, out).map(|()| OK),
         Command::Draw(a) => jobs::draw(a, out).map(|()| OK),
         Command::Export(a) => jobs::export(a, out).map(|()| OK),
+        Command::Format => out
+            .write_all(crate::reference::REFERENCE.as_bytes())
+            .map_err(io)
+            .map(|()| OK),
     };
     match done {
         Ok(code) => code,

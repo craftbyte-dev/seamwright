@@ -302,6 +302,11 @@ const FIELDS: [(&str, &[&str]); 10] = [
     ("profile", &["profile", "length", "radius", "dimensions"]),
 ];
 
+/// Every kind of part, and the fields each takes beyond name, kind and quantity.
+pub fn kinds() -> &'static [(&'static str, &'static [&'static str])] {
+    &FIELDS
+}
+
 impl RawPart {
     fn given(&self) -> Vec<&'static str> {
         let mut out = Vec::new();

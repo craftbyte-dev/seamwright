@@ -27,6 +27,7 @@ pub mod oblique;
 pub mod pattern;
 pub mod profile;
 pub mod rect;
+pub mod reference;
 pub mod report;
 pub mod sample;
 pub mod seam;
