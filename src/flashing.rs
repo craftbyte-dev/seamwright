@@ -8,7 +8,7 @@
 //! the uphill side, where its height above the roof is given.
 
 use crate::cylinder::{Cut, Cylinder};
-use crate::error::{Error, Result};
+use crate::error::{positive, Error, Result};
 use crate::geom::{p2, P2};
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -31,12 +31,8 @@ pub const MIN_UPSTAND: f64 = 50.0;
 
 impl Flashing {
     pub fn new(diameter: f64, pitch: f64, collar: f64, plate: (f64, f64)) -> Result<Flashing> {
-        if !(diameter > 0.0 && collar > 0.0) {
-            return Err(Error::invalid(
-                "flashing",
-                "diameter and collar must be above zero",
-            ));
-        }
+        positive("flashing", "diameter", diameter)?;
+        positive("flashing", "collar height", collar)?;
         if !(0.0..=75.0).contains(&pitch) {
             return Err(Error::invalid(
                 "flashing",

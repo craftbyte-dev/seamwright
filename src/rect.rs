@@ -6,7 +6,7 @@
 //! outer. Straight tangents at each end lengthen all four. The cheeks are
 //! drawn to the duct's width in the plane of the bend, the wrappers to its depth.
 
-use crate::error::{Error, Result};
+use crate::error::{at_least_zero, positive, Error, Result};
 use crate::geom::{p2, P2};
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -29,18 +29,9 @@ pub struct RectElbow {
 
 impl RectElbow {
     pub fn new(width: f64, depth: f64, throat: f64, angle: f64) -> Result<RectElbow> {
-        if !(width > 0.0 && depth > 0.0) {
-            return Err(Error::invalid(
-                "rectangular elbow",
-                "width and depth must be above zero",
-            ));
-        }
-        if !(throat >= 0.0 && throat.is_finite()) {
-            return Err(Error::invalid(
-                "rectangular elbow",
-                "throat radius must be zero or more",
-            ));
-        }
+        positive("rectangular elbow", "width", width)?;
+        positive("rectangular elbow", "depth", depth)?;
+        at_least_zero("rectangular elbow", "throat radius", throat)?;
         if !(angle > 0.0 && angle <= 180.0) {
             return Err(Error::invalid(
                 "rectangular elbow",

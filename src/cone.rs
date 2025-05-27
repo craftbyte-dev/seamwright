@@ -5,7 +5,7 @@
 //! that radius. A frustum, a cone with its top cut off square, unrolls into
 //! the ring between two such arcs.
 
-use crate::error::{Error, Result};
+use crate::error::{at_least_zero, positive, Error, Result};
 use crate::geom::{p2, P2};
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -26,15 +26,9 @@ pub struct Cone {
 
 impl Cone {
     pub fn new(base: f64, top: f64, height: f64) -> Result<Cone> {
-        if !(base > 0.0 && base.is_finite()) {
-            return Err(Error::invalid("cone", "base diameter must be above zero"));
-        }
-        if !(top >= 0.0 && top.is_finite()) {
-            return Err(Error::invalid("cone", "top diameter must be zero or more"));
-        }
-        if !(height > 0.0 && height.is_finite()) {
-            return Err(Error::invalid("cone", "height must be above zero"));
-        }
+        positive("cone", "base diameter", base)?;
+        at_least_zero("cone", "top diameter", top)?;
+        positive("cone", "height", height)?;
         if (base - top).abs() < 1e-9 {
             return Err(Error::invalid(
                 "cone",

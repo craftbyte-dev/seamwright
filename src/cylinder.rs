@@ -5,7 +5,7 @@
 //! mitred elbow, develops into a wave: the plane z = h + x tan(tilt) meets the
 //! surface at x = r cos(phi), and phi unrolls to r phi along the blank.
 
-use crate::error::{Error, Result};
+use crate::error::{positive, Error, Result};
 use crate::geom::{p2, P2};
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -76,9 +76,7 @@ impl Cylinder {
     }
 
     fn validate(&self) -> Result<()> {
-        if !(self.diameter > 0.0 && self.diameter.is_finite()) {
-            return Err(Error::invalid("cylinder", "diameter must be above zero"));
-        }
+        positive("cylinder", "diameter", self.diameter)?;
         for cut in [self.bottom, self.top] {
             if cut.tilt.is_nan() || cut.tilt.abs() >= 90.0 {
                 return Err(Error::invalid(

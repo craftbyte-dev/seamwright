@@ -296,7 +296,7 @@ fn a_job_sheet() {
     );
     assert_eq!(
         error(&format!("{HEAD}sheet = \"0 x 100\"\n")),
-        "sheet: width and height must be above zero"
+        "sheet: width must be above zero"
     );
     assert!(Job::parse(HEAD).unwrap().sheet.is_none());
     assert_eq!(

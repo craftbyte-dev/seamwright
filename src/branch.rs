@@ -9,7 +9,7 @@
 //! the cut falls. The branch develops by its own circumference and the hole
 //! by the main's.
 
-use crate::error::{Error, Result};
+use crate::error::{positive, Error, Result};
 use crate::geom::{p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -46,9 +46,8 @@ impl Branch {
     }
 
     pub fn validate(&self) -> Result<()> {
-        if !(self.main > 0.0 && self.branch > 0.0) {
-            return Err(Error::invalid("branch", "diameters must be above zero"));
-        }
+        positive("branch", "main diameter", self.main)?;
+        positive("branch", "branch diameter", self.branch)?;
         if !(self.angle > 0.0 && self.angle < 180.0) {
             return Err(Error::invalid(
                 "branch",

@@ -6,7 +6,7 @@
 //! and a seam at the first corner; the brake has to know how far to fold each
 //! corner, which is the angle between the two sides' outward normals.
 
-use crate::error::{Error, Result};
+use crate::error::{positive, Result};
 use crate::geom::{angle_between, p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
 use crate::unfold::{unfold, Flat, Step};
@@ -42,12 +42,7 @@ impl Hopper {
             ("top length", top.1),
             ("height", height),
         ] {
-            if !(v > 0.0 && v.is_finite()) {
-                return Err(Error::invalid(
-                    "hopper",
-                    format!("{what} must be above zero"),
-                ));
-            }
+            positive("hopper", what, v)?;
         }
         Ok(Hopper {
             bottom,

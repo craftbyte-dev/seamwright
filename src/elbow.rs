@@ -8,7 +8,7 @@
 //! so a full gore measures 2 R tan(theta / 2) on its axis.
 
 use crate::cylinder::{Cut, Cylinder};
-use crate::error::{Error, Result};
+use crate::error::{at_least_zero, positive, Error, Result};
 use crate::geom::p2;
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -44,12 +44,8 @@ pub struct Gore {
 
 impl Elbow {
     pub fn new(diameter: f64, radius: f64, angle: f64, pieces: usize) -> Result<Elbow> {
-        if !(diameter > 0.0 && diameter.is_finite()) {
-            return Err(Error::invalid("elbow", "diameter must be above zero"));
-        }
-        if !(radius >= 0.0 && radius.is_finite()) {
-            return Err(Error::invalid("elbow", "bend radius must be zero or more"));
-        }
+        positive("elbow", "diameter", diameter)?;
+        at_least_zero("elbow", "bend radius", radius)?;
         if !(angle > 0.0 && angle <= 180.0) {
             return Err(Error::invalid(
                 "elbow",

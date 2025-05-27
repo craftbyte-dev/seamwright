@@ -11,7 +11,7 @@
 //! the circle, so the pattern is one piece with half a triangle at each end.
 //! It can run up a corner line instead, and a big part can be cut in halves.
 
-use crate::error::{Error, Result};
+use crate::error::{positive, Result};
 use crate::geom::{p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -65,12 +65,7 @@ impl RectToRound {
             ("diameter", diameter),
             ("height", height),
         ] {
-            if !(v > 0.0 && v.is_finite()) {
-                return Err(Error::invalid(
-                    "transition",
-                    format!("{what} must be above zero"),
-                ));
-            }
+            positive("transition", what, v)?;
         }
         Ok(RectToRound {
             width,

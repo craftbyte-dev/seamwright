@@ -59,6 +59,27 @@ impl Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Refuse a size that is not above zero, naming the part and the size.
+pub fn positive(what: &'static str, field: &str, v: f64) -> Result<()> {
+    if v > 0.0 && v.is_finite() {
+        Ok(())
+    } else {
+        Err(Error::invalid(what, format!("{field} must be above zero")))
+    }
+}
+
+/// Refuse a size below zero, such as an inside radius, which may be nothing.
+pub fn at_least_zero(what: &'static str, field: &str, v: f64) -> Result<()> {
+    if v >= 0.0 && v.is_finite() {
+        Ok(())
+    } else {
+        Err(Error::invalid(
+            what,
+            format!("{field} must be zero or more"),
+        ))
+    }
+}
+
 /// Name the part on the error of a result.
 pub trait PartContext<T> {
     fn part(self, name: &str) -> Result<T>;

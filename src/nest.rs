@@ -7,7 +7,7 @@
 //! a quarter turn if that fits tighter. Rectangles waste the corners round
 //! curved blanks, but they cut on any table and leave straight offcuts.
 
-use crate::error::{Error, Result};
+use crate::error::{positive, Error, Result};
 use crate::geom::{p2, Bounds, P2};
 use crate::job::Piece;
 use crate::pattern::Pattern;
@@ -24,12 +24,8 @@ pub struct Stock {
 
 impl Stock {
     pub fn new(width: f64, height: f64) -> Result<Stock> {
-        if !(width > 0.0 && height > 0.0) {
-            return Err(Error::invalid(
-                "sheet",
-                "width and height must be above zero",
-            ));
-        }
+        positive("sheet", "width", width)?;
+        positive("sheet", "height", height)?;
         Ok(Stock {
             width,
             height,

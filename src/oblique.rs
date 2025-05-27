@@ -6,7 +6,7 @@
 //! both circles lie on one line through the apex, so the strip between two
 //! such lines is flat and triangulation lays it out exactly.
 
-use crate::error::{Error, Result};
+use crate::error::{at_least_zero, positive, Error, Result};
 use crate::geom::{p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
 use crate::sample;
@@ -40,21 +40,9 @@ pub struct Station {
 
 impl Oblique {
     pub fn new(base: f64, top: f64, height: f64, offset: P2) -> Result<Oblique> {
-        if !(base > 0.0 && base.is_finite()) {
-            return Err(Error::invalid(
-                "oblique cone",
-                "base diameter must be above zero",
-            ));
-        }
-        if !(top >= 0.0 && top.is_finite()) {
-            return Err(Error::invalid(
-                "oblique cone",
-                "top diameter must be zero or more",
-            ));
-        }
-        if !(height > 0.0 && height.is_finite()) {
-            return Err(Error::invalid("oblique cone", "height must be above zero"));
-        }
+        positive("oblique cone", "base diameter", base)?;
+        at_least_zero("oblique cone", "top diameter", top)?;
+        positive("oblique cone", "height", height)?;
         if !(offset.x.is_finite() && offset.y.is_finite()) {
             return Err(Error::invalid("oblique cone", "offset must be a number"));
         }
