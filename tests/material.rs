@@ -135,3 +135,13 @@ fn mass_of_a_blank() {
     let al = Material::by_name("aluminium-5052").unwrap();
     assert!(near(al.mass(500.0 * 400.0, 2.0), 1.072, 1e-12));
 }
+
+#[test]
+fn weight_of_a_square_metre() {
+    let steel = Material::by_name("steel").unwrap();
+    assert!(near(steel.sheet_weight(1.0), 7.85, 1e-12));
+    let copper = Material::by_name("copper").unwrap();
+    assert!(near(copper.sheet_weight(0.55), 4.917, 1e-12));
+    // A square metre of sheet weighs what a square metre blank does.
+    assert!(near(steel.sheet_weight(2.0), steel.mass(1e6, 2.0), 1e-12));
+}

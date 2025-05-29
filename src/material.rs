@@ -166,6 +166,11 @@ impl Material {
         }
     }
 
+    /// The weight of a square metre of sheet `thickness` millimetres thick, in kilograms.
+    pub fn sheet_weight(&self, thickness: f64) -> f64 {
+        thickness * self.density / 1000.0
+    }
+
     /// The mass of a blank of `area` square millimetres, in kilograms.
     pub fn mass(&self, area: f64, thickness: f64) -> f64 {
         area * thickness * 1e-9 * self.density

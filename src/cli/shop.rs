@@ -48,7 +48,16 @@ pub struct GaugesArgs {
     system: String,
     #[arg(long, default_value = "mm")]
     units: String,
+    /// Add the weight of the sheet in this material
+    #[arg(long)]
+    material: Option<String>,
+    /// Name only the gauge nearest this thickness
+    #[arg(long)]
+    nearest: Option<String>,
 }
+
+/// Pounds a square foot in a kilogram a square metre.
+const LB_FT2_PER_KG_M2: f64 = 0.204_816_143;
 
 #[derive(Args, Debug)]
 pub struct ProfileArgs {
@@ -141,10 +150,45 @@ pub fn bend(a: BendArgs, out: &mut dyn Write) -> Result<()> {
 pub fn gauges(a: GaugesArgs, out: &mut dyn Write) -> Result<()> {
     let unit = Unit::from_name(&a.units)?;
     let sys = GaugeSystem::from_name(&a.system)?;
-    writeln!(out, "gauge  {}", unit.name()).map_err(io)?;
+    let material = a.material.as_deref().map(Material::by_name).transpose()?;
+    let weight = |t: f64| -> String {
+        match material {
+            Some(m) => {
+                let kg = m.sheet_weight(t);
+                match unit {
+                    Unit::Mm => format!("  {kg:>7.2}"),
+                    Unit::Inch => format!("  {:>7.3}", kg * LB_FT2_PER_KG_M2),
+                }
+            }
+            None => String::new(),
+        }
+    };
+    if let Some(text) = &a.nearest {
+        let want = parse_length(text, unit)?;
+        let (g, off) = sys.nearest(want);
+        let t = sys.thickness(g)?;
+        let sign = if off >= 0.0 { "+" } else { "-" };
+        return writeln!(
+            out,
+            "{g} gauge, {} {}, {sign}{} from {}",
+            format_length(t, unit, 4),
+            unit.name(),
+            format_length(off.abs(), unit, 4),
+            format_length(want, unit, 4)
+        )
+        .map_err(io);
+    }
+    let head = match (material, unit) {
+        (Some(_), Unit::Mm) => "    kg/m2",
+        (Some(_), Unit::Inch) => "   lb/ft2",
+        (None, _) => "",
+    };
+    writeln!(out, "gauge  {}{head}", unit.name()).map_err(io)?;
     for g in sys.gauges() {
         let t = sys.thickness(g)?;
-        writeln!(out, "{g:>5}  {}", format_length(t, unit, 4)).map_err(io)?;
+        let shown = format_length(t, unit, 4);
+        let pad = if material.is_some() { 7 } else { 0 };
+        writeln!(out, "{g:>5}  {shown:<pad$}{}", weight(t)).map_err(io)?;
     }
     Ok(())
 }

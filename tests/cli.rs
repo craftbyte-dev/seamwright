@@ -443,3 +443,37 @@ fn a_profile_in_sixteenths() {
     ]);
     assert_eq!(r.code, FAILED);
 }
+
+#[test]
+fn gauge_weights_and_the_nearest_gauge() {
+    let r = run(&["gauges", "msg", "--material", "mild-steel"]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], "gauge  mm    kg/m2");
+    // 16 gauge is 1.5189 mm; at 7850 kg a cubic metre a square metre weighs 11.92 kg.
+    assert!(lines.contains(&"   16  1.5189     11.92"), "{}", r.out);
+    let r = run(&[
+        "gauges",
+        "galvanized",
+        "--units",
+        "in",
+        "--material",
+        "galv",
+    ]);
+    assert!(r.out.starts_with("gauge  in   lb/ft2\n"), "{}", r.out);
+    assert!(r.out.contains("   16  0.0635     2.593\n"), "{}", r.out);
+    let r = run(&["gauges", "msg", "--nearest", "1.5"]);
+    assert_eq!(r.out, "16 gauge, 1.5189 mm, +0.0189 from 1.5\n");
+    let r = run(&[
+        "gauges",
+        "us-standard",
+        "--nearest",
+        "0.04in",
+        "--units",
+        "in",
+    ]);
+    assert_eq!(r.out, "20 gauge, 0.0375 in, -0.0025 from 0.04\n");
+    let r = run(&["gauges", "msg", "--nearest", "0.9"]);
+    assert_eq!(r.out, "20 gauge, 0.9119 mm, +0.0119 from 0.9\n");
+    assert_eq!(run(&["gauges", "msg", "--material", "lead"]).code, FAILED);
+}
