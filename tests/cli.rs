@@ -477,3 +477,31 @@ fn gauge_weights_and_the_nearest_gauge() {
     assert_eq!(r.out, "20 gauge, 0.9119 mm, +0.0119 from 0.9\n");
     assert_eq!(run(&["gauges", "msg", "--material", "lead"]).code, FAILED);
 }
+
+#[test]
+fn drawing_with_dimensions() {
+    let dir = scratch("drawing_with_dimensions");
+    let spec = dir.join("job.toml");
+    std::fs::write(&spec, JOB).unwrap();
+    let r = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--dimensions",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(r.out.contains(r#"<g class="dimensions">"#));
+    assert!(r.out.contains(">500 mm</text>"), "{}", r.out);
+    // DXF has no dimensions to add; the flag leaves it alone.
+    let r = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--dimensions",
+        "--format",
+        "dxf",
+    ]);
+    assert!(r.out.ends_with("EOF\n"));
+}

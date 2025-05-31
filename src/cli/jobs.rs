@@ -56,6 +56,9 @@ pub struct DrawArgs {
     /// svg to look at and print, or dxf for a cutting table
     #[arg(long, default_value = "svg")]
     format: String,
+    /// Write the overall width and height on each SVG drawing
+    #[arg(long)]
+    dimensions: bool,
 }
 
 #[derive(Args, Debug)]
@@ -192,19 +195,27 @@ pub fn draw(a: DrawArgs, out: &mut dyn Write) -> Result<()> {
     let format = Format::parse(&a.format)?;
     let job = read_job(&a.spec)?;
     let pieces = job.pieces()?;
+    let dims = crate::svg::Dimensions {
+        unit: job.unit,
+        fractions: job.fractions,
+    };
+    let render = |p: &Pattern| match (format, a.dimensions) {
+        (Format::Svg, true) => crate::svg::dimensioned(p, dims),
+        _ => format.one(p),
+    };
     match (&a.out, &a.piece) {
         (_, Some(name)) => {
             let p = pieces
                 .iter()
                 .find(|p| &p.pattern.name == name)
                 .ok_or_else(|| Error::invalid("draw", format!("no piece named {name:?}")))?;
-            out.write_all(format.one(&p.pattern).as_bytes()).map_err(io)
+            out.write_all(render(&p.pattern).as_bytes()).map_err(io)
         }
         (Some(dir), None) => {
             std::fs::create_dir_all(dir).map_err(io)?;
             for p in &pieces {
                 let path = dir.join(format!("{}.{}", slug(&p.pattern.name), format.extension()));
-                std::fs::write(&path, format.one(&p.pattern)).map_err(io)?;
+                std::fs::write(&path, render(&p.pattern)).map_err(io)?;
                 writeln!(out, "wrote {} ({} off)", path.display(), p.quantity).map_err(io)?;
             }
             Ok(())

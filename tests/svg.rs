@@ -67,3 +67,39 @@ fn several_patterns_on_a_page() {
     );
     assert!(empty.contains(r#"viewBox="0 0 20 20""#));
 }
+
+#[test]
+fn overall_dimensions() {
+    use seamwright::svg::{dimensioned, Dimensions, DIMENSION_SPACE};
+    use seamwright::units::{Unit, MM_PER_INCH};
+    let p = Pattern::rectangle("plate", 100.0, 50.0);
+    let s = dimensioned(
+        &p,
+        Dimensions {
+            unit: Unit::Mm,
+            fractions: None,
+        },
+    );
+    let w = 100.0 + 2.0 * MARGIN + DIMENSION_SPACE;
+    assert!(s.contains(&format!(r#"viewBox="0 0 {w} 90""#)), "{s}");
+    assert!(
+        s.contains(">100 mm</text>") && s.contains(">50 mm</text>"),
+        "{s}"
+    );
+    assert!(s.contains(r#"transform="rotate(-90 "#));
+    assert_eq!(s.matches("<polyline").count(), 6);
+    let p = Pattern::rectangle("plate", 24.375 * MM_PER_INCH, 12.0 * MM_PER_INCH);
+    let s = dimensioned(
+        &p,
+        Dimensions {
+            unit: Unit::Inch,
+            fractions: Some(8),
+        },
+    );
+    assert!(
+        s.contains(">24-3/8 in</text>") && s.contains(">12 in</text>"),
+        "{s}"
+    );
+    // Without dimensions the drawing is as before.
+    assert!(!pattern(&p).contains("dimensions"));
+}

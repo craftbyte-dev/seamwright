@@ -4,8 +4,9 @@
 //! over against the top of the drawing. A print at 100% can be checked with a
 //! rule against the dimensions written on it.
 
-use crate::geom::{Bounds, P2};
+use crate::geom::{p2, Bounds, P2};
 use crate::pattern::{LineKind, Pattern};
+use crate::units::{shop_length, Unit};
 use std::fmt::Write;
 
 /// Space left round a drawing, in millimetres.
@@ -73,13 +74,33 @@ pub fn pattern(p: &Pattern) -> String {
     page(&[p], b)
 }
 
+/// Space kept below and to the left of a drawing for its dimensions.
+pub const DIMENSION_SPACE: f64 = 20.0;
+
+/// How the overall sizes are written on a dimensioned drawing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dimensions {
+    pub unit: Unit,
+    pub fractions: Option<u32>,
+}
+
+/// Draw one pattern with its overall width below it and height to its left.
+pub fn dimensioned(p: &Pattern, d: Dimensions) -> String {
+    draw(&[p], p.bounds(), Some(d))
+}
+
 /// Draw several patterns, already placed, on one page.
 pub fn page(patterns: &[&Pattern], area: Bounds) -> String {
-    let w = area.width() + 2.0 * MARGIN;
-    let h = area.height() + 2.0 * MARGIN;
+    draw(patterns, area, None)
+}
+
+fn draw(patterns: &[&Pattern], area: Bounds, dims: Option<Dimensions>) -> String {
+    let pad = if dims.is_some() { DIMENSION_SPACE } else { 0.0 };
+    let w = area.width() + 2.0 * MARGIN + pad;
+    let h = area.height() + 2.0 * MARGIN + pad;
     let f = Frame {
         top: area.max.y + MARGIN,
-        left: area.min.x - MARGIN,
+        left: area.min.x - MARGIN - pad,
     };
     let mut s = String::new();
     let _ = writeln!(
@@ -122,6 +143,65 @@ pub fn page(patterns: &[&Pattern], area: Bounds) -> String {
         }
         let _ = writeln!(s, "</g>");
     }
+    if let Some(d) = dims {
+        dimension_lines(&mut s, &f, area, d);
+    }
     s.push_str("</svg>\n");
     s
+}
+
+fn dimension_lines(s: &mut String, f: &Frame, area: Bounds, d: Dimensions) {
+    let size = |v: f64| {
+        let text = shop_length(v, d.unit, 1, d.fractions);
+        format!("{text} {}", d.unit.name())
+    };
+    let style = r##"stroke="#555" stroke-width="0.25""##;
+    let _ = writeln!(s, r#"<g class="dimensions">"#);
+    // Width, along the bottom.
+    let y = area.min.y - 0.6 * DIMENSION_SPACE;
+    let (a, b) = (p2(area.min.x, y), p2(area.max.x, y));
+    let _ = writeln!(
+        s,
+        r#"  <polyline points="{}" fill="none" {style}/>"#,
+        f.points(&[a, b])
+    );
+    for end in [a, b] {
+        let tick = [end + p2(0.0, -2.0), end + p2(0.0, 2.0)];
+        let _ = writeln!(
+            s,
+            r#"  <polyline points="{}" fill="none" {style}/>"#,
+            f.points(&tick)
+        );
+    }
+    let at = f.point(p2(area.center().x, y - 5.0));
+    let (x, yy) = at.split_once(',').expect("point has a comma");
+    let _ = writeln!(
+        s,
+        r#"  <text x="{x}" y="{yy}" font-family="sans-serif" font-size="4" text-anchor="middle">{}</text>"#,
+        escape(&size(area.width()))
+    );
+    // Height, up the left side, the text turned to read from below.
+    let x0 = area.min.x - 0.6 * DIMENSION_SPACE;
+    let (a, b) = (p2(x0, area.min.y), p2(x0, area.max.y));
+    let _ = writeln!(
+        s,
+        r#"  <polyline points="{}" fill="none" {style}/>"#,
+        f.points(&[a, b])
+    );
+    for end in [a, b] {
+        let tick = [end + p2(-2.0, 0.0), end + p2(2.0, 0.0)];
+        let _ = writeln!(
+            s,
+            r#"  <polyline points="{}" fill="none" {style}/>"#,
+            f.points(&tick)
+        );
+    }
+    let at = f.point(p2(x0 - 3.0, area.center().y));
+    let (x, yy) = at.split_once(',').expect("point has a comma");
+    let _ = writeln!(
+        s,
+        r#"  <text x="{x}" y="{yy}" font-family="sans-serif" font-size="4" text-anchor="middle" transform="rotate(-90 {x} {yy})">{}</text>"#,
+        escape(&size(area.height()))
+    );
+    let _ = writeln!(s, "</g>");
 }
