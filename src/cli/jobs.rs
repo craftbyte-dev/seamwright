@@ -62,6 +62,25 @@ pub struct DrawArgs {
 }
 
 #[derive(Args, Debug)]
+pub struct TableArgs {
+    spec: PathBuf,
+    /// The part to print the table of
+    #[arg(long)]
+    part: String,
+}
+
+pub fn table(a: TableArgs, out: &mut dyn Write) -> Result<()> {
+    let job = read_job(&a.spec)?;
+    let part = job
+        .parts
+        .iter()
+        .find(|p| p.name == a.part)
+        .ok_or_else(|| Error::invalid("table", format!("no part named {:?}", a.part)))?;
+    out.write_all(crate::table::table(&job, part)?.as_bytes())
+        .map_err(io)
+}
+
+#[derive(Args, Debug)]
 pub struct ExportArgs {
     spec: PathBuf,
     /// Write the JSON to this file rather than standard output

@@ -33,6 +33,7 @@ pub mod sample;
 pub mod seam;
 pub mod spec;
 pub mod svg;
+pub mod table;
 pub mod transition;
 pub mod unfold;
 pub mod units;
