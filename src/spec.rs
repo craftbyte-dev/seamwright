@@ -101,6 +101,7 @@ struct RawPart {
     outlet: Option<[Value; 2]>,
     separate: Option<bool>,
     strip: Option<bool>,
+    run: Option<Value>,
 }
 
 /// Which face of the sheet the sizes of a job are measured to.
@@ -186,6 +187,8 @@ pub enum Kind {
         angle: f64,
         eccentric: f64,
         length: f64,
+        /// A length of main to cut the hole in; the hole is a template without it.
+        run: Option<f64>,
     },
     Profile {
         profile: String,
@@ -295,6 +298,7 @@ const FIELDS: [(&str, &[&str]); 10] = [
             "angle",
             "eccentric",
             "length",
+            "run",
             "joint",
             "edges",
         ],
@@ -339,6 +343,7 @@ impl RawPart {
         note("outlet", self.outlet.is_some());
         note("separate", self.separate.is_some());
         note("strip", self.strip.is_some());
+        note("run", self.run.is_some());
         out
     }
 }
@@ -476,6 +481,7 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             angle: r.angle(&raw.angle, Some(90.0))?,
             eccentric: r.or(&raw.eccentric, 0.0)?,
             length: r.need("length", &raw.length)?,
+            run: raw.run.as_ref().map(|v| r.length(v)).transpose()?,
         },
         _ => Kind::Profile {
             profile: raw

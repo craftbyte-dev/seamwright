@@ -132,6 +132,7 @@ pub fn table(job: &Job, part: &Part) -> Result<String> {
             angle,
             eccentric,
             length,
+            ..
         } => {
             let mut b = Branch::new(mean(*main), mean(*diameter), *angle, *length)?;
             b.offset = *eccentric;

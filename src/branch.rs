@@ -9,6 +9,7 @@
 //! the cut falls. The branch develops by its own circumference and the hole
 //! by the main's.
 
+use crate::cylinder::{Cut, Cylinder};
 use crate::error::{positive, Error, Result};
 use crate::geom::{p2, p3, P2, P3};
 use crate::pattern::{LineKind, Pattern};
@@ -146,6 +147,39 @@ impl Branch {
         }
         p.to_origin();
         p
+    }
+
+    /// A length `run` of the main with the hole cut in its middle, seamed
+    /// along the bottom so the hole sits in the middle of the blank.
+    pub fn main_pattern(&self, name: &str, run: f64) -> Result<Pattern> {
+        let hole = self.hole("hole");
+        let hb = hole.bounds();
+        if run < hb.width() + 20.0 {
+            return Err(Error::invalid(
+                "branch",
+                format!(
+                    "a run of {run:.0} is too short for a hole {:.0} long with 10 each side",
+                    hb.width()
+                ),
+            ));
+        }
+        let mut main = Cylinder::new(self.main, Cut::square(0.0), Cut::square(run))?;
+        main.seam = 180.0;
+        let mut p = main.pattern(name);
+        let around = std::f64::consts::PI * self.main;
+        // The pattern runs round the main along x and along it up y; the hole
+        // runs along the main in x and round it in y, so they swap over.
+        let pts = hole
+            .outline
+            .iter()
+            .map(|q| p2(around / 2.0 + q.y, run / 2.0 + q.x))
+            .collect();
+        p.hole(pts);
+        p.line(
+            LineKind::Mark,
+            vec![p2(around / 2.0, 0.0), p2(around / 2.0, run)],
+        );
+        Ok(p)
     }
 
     /// The hole to cut in the main, laid out on the main's own development:

@@ -118,6 +118,7 @@ diameter = 150
 angle = 90
 eccentric = 0                # branch axis off the main axis
 length = 400                 # main axis to the end of the branch
+run = 600                    # a length of main to cut the hole in; a template if left out
 joint = "grooved 6"
 edges = { foot = "flange 10" }   # branch edges: foot, end
 

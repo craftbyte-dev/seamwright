@@ -302,3 +302,18 @@ fn elbow_gores_from_a_strip() {
         .count();
     assert_eq!(seams, 2);
 }
+
+#[test]
+fn a_branch_with_its_main() {
+    let j = job("[[part]]\nname = \"tee\"\nkind = \"branch\"\nmain = 299\ndiameter = 149\nlength = 300\nrun = 500\njoint = \"lap 10\"\nedges = { foot = \"flange 8\" }\n");
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[1].pattern.name, "tee main");
+    assert!(!p[1].template);
+    assert_eq!(p[1].pattern.holes.len(), 1);
+    // The joint closes both pipes; the foot flange is the branch's alone.
+    let seams = |x: &seamwright::pattern::Pattern| {
+        x.lines.iter().filter(|l| l.kind == LineKind::Seam).count()
+    };
+    assert_eq!((seams(&p[0].pattern), seams(&p[1].pattern)), (2, 1));
+}

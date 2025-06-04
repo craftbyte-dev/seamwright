@@ -215,13 +215,30 @@ impl Job {
                 angle,
                 eccentric,
                 length,
+                run,
             } => {
                 let mut b = Branch::new(self.mean(*main), self.mean(*diameter), *angle, *length)?;
                 b.offset = *eccentric;
                 b.validate()?;
-                let mut hole = piece(b.hole(&format!("{name} hole")), 1);
-                hole.template = true;
-                vec![piece(b.branch_pattern(name), 1), hole]
+                let mut branch = b.branch_pattern(name);
+                for (edge, finish) in &part.edges {
+                    seam::extend_edge(&mut branch, edge, finish.allowances().0)?;
+                }
+                let mut other = match run {
+                    Some(run) => piece(b.main_pattern(&format!("{name} main"), *run)?, 1),
+                    None => {
+                        let mut hole = piece(b.hole(&format!("{name} hole")), 1);
+                        hole.template = true;
+                        hole
+                    }
+                };
+                if let Some(j) = part.joint {
+                    seam::join(&mut branch, j, "seam start", "seam end")?;
+                    if !other.template {
+                        seam::join(&mut other.pattern, j, "seam start", "seam end")?;
+                    }
+                }
+                vec![piece(branch, 1), other]
             }
             Kind::Profile {
                 profile,
@@ -257,7 +274,7 @@ impl Job {
             }
         };
         let mut pieces = pieces;
-        let handled = matches!(part.kind, Kind::Flashing { .. });
+        let handled = matches!(part.kind, Kind::Flashing { .. } | Kind::Branch { .. });
         let own_joint = matches!(part.kind, Kind::RectElbow { .. });
         for piece in pieces.iter_mut().filter(|p| !p.template && !handled) {
             if let (Some(j), false) = (part.joint, own_joint) {

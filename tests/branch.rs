@@ -106,3 +106,28 @@ fn bad_branches() {
         "branch: a length of 80 does not clear the main, which reaches 100.0 up the branch"
     );
 }
+
+#[test]
+fn the_hole_cut_in_a_length_of_main() {
+    let b = Branch::new(300.0, 150.0, 90.0, 400.0).unwrap();
+    let main = b.main_pattern("main", 600.0).unwrap();
+    assert_eq!(main.holes.len(), 1);
+    let bb = main.bounds();
+    assert!(near(bb.width(), 300.0 * PI, 1e-9) && near(bb.height(), 600.0, 1e-9));
+    // The hole sits in the middle of the blank, 150 long down the main.
+    let hole = seamwright::geom::Bounds::of(&main.holes[0]).unwrap();
+    assert!(
+        near(hole.center().x, 150.0 * PI, 1e-6),
+        "{:?}",
+        hole.center()
+    );
+    assert!(near(hole.center().y, 300.0, 1e-6));
+    assert!(near(hole.height(), 150.0, 1e-9));
+    let hole_area = seamwright::geom::signed_area(&main.holes[0]).abs();
+    assert!(near(main.area(), 300.0 * PI * 600.0 - hole_area, 1e-6));
+    let e = b.main_pattern("main", 160.0).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "branch: a run of 160 is too short for a hole 150 long with 10 each side"
+    );
+}
