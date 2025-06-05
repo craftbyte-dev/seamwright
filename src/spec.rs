@@ -102,6 +102,7 @@ struct RawPart {
     separate: Option<bool>,
     strip: Option<bool>,
     run: Option<Value>,
+    hand: Option<String>,
 }
 
 /// Which face of the sheet the sizes of a job are measured to.
@@ -207,6 +208,15 @@ pub struct Part {
     pub joint: Option<Seam>,
     /// Finishes and joints on other edges, by edge name, in name order.
     pub edges: Vec<(String, Seam)>,
+    pub hand: Hand,
+}
+
+/// Which hand of a part to make: as drawn, its mirror image, or one of each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hand {
+    Right,
+    Left,
+    Both,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,7 +256,8 @@ pub fn parse_sheet(text: &str, unit: Unit) -> Result<(f64, f64)> {
     Ok((a, b))
 }
 
-/// The fields each kind of part takes beyond its name, kind and quantity.
+/// The fields each kind of part takes beyond the name, kind, quantity and
+/// hand that every part may have.
 const FIELDS: [(&str, &[&str]); 10] = [
     (
         "cylinder",
@@ -525,6 +536,12 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
         kind,
         joint,
         edges,
+        hand: match raw.hand.as_deref() {
+            None | Some("right") => Hand::Right,
+            Some("left") => Hand::Left,
+            Some("both") => Hand::Both,
+            Some(other) => return Err(Error::parse("hand", other)),
+        },
     })
 }
 

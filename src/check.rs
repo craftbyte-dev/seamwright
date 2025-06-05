@@ -5,9 +5,10 @@ use crate::brake;
 use crate::elbow::Elbow;
 use crate::job::Piece;
 use crate::nest::Stock;
+use crate::pattern::Pattern;
 use crate::profile::Profile;
 use crate::seam::Seam;
-use crate::spec::{Job, Kind, Part};
+use crate::spec::{Hand, Job, Kind, Part};
 use crate::transition::RectToRound;
 use std::fmt;
 
@@ -169,6 +170,37 @@ impl Checker<'_> {
         }
     }
 
+    /// A part asked for in both hands, or left handed, when its pattern is
+    /// its own mirror image: two of the same, or the same, would be cut.
+    fn hand(&mut self, part: &Part) {
+        if part.hand == Hand::Right {
+            return;
+        }
+        let plain = Part {
+            hand: Hand::Right,
+            ..part.clone()
+        };
+        let Ok(pieces) = self.job.part_pieces(&plain) else {
+            return;
+        };
+        let same = pieces.iter().all(|p| {
+            let mut m = p.pattern.clone();
+            m.mirror();
+            same_outline(&p.pattern, &m)
+        });
+        if same {
+            let what = match part.hand {
+                Hand::Both => "both hands would be two of the same",
+                _ => "the left hand is the same as the right",
+            };
+            self.note(
+                Level::Warning,
+                &part.name,
+                format!("the pattern is its own mirror image: {what}"),
+            );
+        }
+    }
+
     fn sheet(&mut self, pieces: &[Piece], stock: Stock) {
         let (uw, uh) = (
             stock.width - 2.0 * stock.margin,
@@ -193,6 +225,23 @@ impl Checker<'_> {
     }
 }
 
+/// Whether two patterns have the same outline, point for point in any order.
+fn same_outline(a: &Pattern, b: &Pattern) -> bool {
+    if a.outline.len() != b.outline.len() {
+        return false;
+    }
+    let key = |p: &Pattern| {
+        let mut v: Vec<(i64, i64)> = p
+            .outline
+            .iter()
+            .map(|q| ((q.x * 1000.0).round() as i64, (q.y * 1000.0).round() as i64))
+            .collect();
+        v.sort_unstable();
+        v
+    };
+    key(a) == key(b)
+}
+
 /// Every finding for the job, errors first, then in the order of the parts.
 pub fn check(job: &Job) -> Vec<Finding> {
     let mut c = Checker {
@@ -201,6 +250,7 @@ pub fn check(job: &Job) -> Vec<Finding> {
     };
     for part in &job.parts {
         c.seams(part);
+        c.hand(part);
         match &part.kind {
             Kind::Profile {
                 profile, radius, ..

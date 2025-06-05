@@ -317,3 +317,25 @@ fn a_branch_with_its_main() {
     };
     assert_eq!((seams(&p[0].pattern), seams(&p[1].pattern)), (2, 1));
 }
+
+#[test]
+fn both_hands_of_an_offset_part() {
+    let j = job("[[part]]\nname = \"lean\"\nkind = \"oblique\"\nbase = 299\ntop = 149\nheight = 300\noffset = [60, 40]\nhand = \"both\"\nquantity = 2\n");
+    let p = j.pieces().unwrap();
+    let names: Vec<_> = p.iter().map(|x| x.pattern.name.as_str()).collect();
+    assert_eq!(names, ["lean right", "lean left"]);
+    assert_eq!((p[0].quantity, p[1].quantity), (2, 2));
+    // A mirror image: the same area, the outline turned over.
+    assert!(near(p[0].pattern.area(), p[1].pattern.area(), 1e-6));
+    let a = p[0].pattern.outline[3];
+    let w = p[0].pattern.bounds().width();
+    assert!(p[1]
+        .pattern
+        .outline
+        .iter()
+        .any(|q| near(q.x, w - a.x, 1e-6) && near(q.y, a.y, 1e-6)));
+    let left = job("[[part]]\nname = \"lean\"\nkind = \"oblique\"\nbase = 299\nheight = 300\noffset = [60, 0]\nhand = \"left\"\n");
+    assert_eq!(left.pieces().unwrap()[0].pattern.name, "lean");
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"p\"\nkind = \"cylinder\"\ndiameter = 9\nheight = 9\nhand = \"up\"\n").unwrap_err();
+    assert_eq!(e.to_string(), "part \"p\": cannot read hand from \"up\"");
+}

@@ -48,6 +48,7 @@ base = 300
 top = 200
 height = 250
 offset = [60, 0]             # centre of the top off the centre of the base
+hand = "right"               # right as drawn, left for its mirror, or both; any part takes it
 joint = "lap 10"
 edges = { top = "lap 20" }   # oblique edges: base, top
 

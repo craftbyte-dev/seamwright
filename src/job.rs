@@ -15,8 +15,14 @@ use crate::pattern::{LineKind, Pattern};
 use crate::profile::{Dimensions, Profile};
 use crate::rect::RectElbow;
 use crate::seam;
-use crate::spec::{Job, Kind, Part};
+use crate::spec::{Hand, Job, Kind, Part};
 use crate::transition::{RectToRound, Seam};
+
+/// The other hand of a piece: its pattern mirrored, labels kept readable.
+fn mirrored(mut p: Piece) -> Piece {
+    p.pattern.mirror();
+    p
+}
 
 /// A pattern to cut, and how many of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -284,7 +290,21 @@ impl Job {
                 seam::extend_edge(&mut piece.pattern, edge, finish.allowances().0)?;
             }
         }
-        Ok(pieces)
+        Ok(match part.hand {
+            Hand::Right => pieces,
+            Hand::Left => pieces.into_iter().map(mirrored).collect(),
+            Hand::Both => pieces
+                .into_iter()
+                .flat_map(|p| {
+                    let mut right = p.clone();
+                    right.pattern.name = format!("{} right", p.pattern.name);
+                    let mut left = mirrored(p);
+                    left.pattern.name =
+                        format!("{} left", right.pattern.name.trim_end_matches(" right"));
+                    [right, left]
+                })
+                .collect(),
+        })
     }
 
     /// Lay out every part of the job.

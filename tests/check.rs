@@ -117,3 +117,29 @@ fn errors_come_first() {
     assert!(check(&job).is_empty());
     assert!(Level::Error > Level::Warning);
 }
+
+#[test]
+fn a_part_that_is_its_own_mirror() {
+    let f = findings(
+        "thickness = 1",
+        "[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 200\nheight = 500\nhand = \"both\"\n",
+    );
+    assert_eq!(
+        f,
+        ["warning: pipe: the pattern is its own mirror image: both hands would be two of the same"]
+    );
+    let f = findings(
+        "thickness = 1",
+        "[[part]]\nname = \"cap\"\nkind = \"cone\"\nbase = 300\nheight = 100\nhand = \"left\"\n",
+    );
+    assert_eq!(
+        f,
+        ["warning: cap: the pattern is its own mirror image: the left hand is the same as the right"]
+    );
+    // A hopper with its outlet off to one side and the y axis differs in its two hands.
+    let f = findings(
+        "thickness = 1",
+        "[[part]]\nname = \"bin\"\nkind = \"hopper\"\nwidth = 600\nlength = 400\noutlet = [200, 200]\nheight = 300\noffset = [100, 50]\nhand = \"both\"\n",
+    );
+    assert!(f.is_empty(), "{f:?}");
+}
