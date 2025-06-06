@@ -145,3 +145,41 @@ pub fn join(p: &mut Pattern, seam: Seam, first: &str, second: &str) -> Result<()
     extend_edge(p, first, a)?;
     extend_edge(p, second, b)
 }
+
+/// A closed outline moved out by `d` all round, corners mitred: outward for
+/// an anticlockwise outline, inward for a clockwise one, such as a hole
+/// walked the other way.
+pub fn offset_closed(outline: &[P2], d: f64) -> Vec<P2> {
+    let n = outline.len();
+    if n < 3 || d == 0.0 {
+        return outline.to_vec();
+    }
+    let mut ring = Vec::with_capacity(n + 2);
+    ring.push(outline[n - 1]);
+    ring.extend_from_slice(outline);
+    ring.push(outline[0]);
+    let moved = offset_chain(&ring, d);
+    moved[1..=n].to_vec()
+}
+
+/// The pattern as the cutting table should follow it with a cut `kerf`
+/// wide: the outline half a kerf out, every hole and open cut half a kerf
+/// in toward the waste. Layout lines stay where they are.
+pub fn kerf_compensated(p: &Pattern, kerf: f64) -> Pattern {
+    let mut out = p.clone();
+    let half = kerf / 2.0;
+    out.outline = offset_closed(&p.outline, half);
+    out.holes = p
+        .holes
+        .iter()
+        .map(|h| {
+            // Walk each hole clockwise, so its outside is the hole itself.
+            let mut cw = h.clone();
+            if crate::geom::signed_area(&cw) > 0.0 {
+                cw.reverse();
+            }
+            offset_closed(&cw, half)
+        })
+        .collect();
+    out
+}

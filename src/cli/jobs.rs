@@ -59,6 +59,9 @@ pub struct DrawArgs {
     /// Write the overall width and height on each SVG drawing
     #[arg(long)]
     dimensions: bool,
+    /// Width of the cut: outlines move out and holes in by half of it
+    #[arg(long)]
+    kerf: Option<String>,
 }
 
 #[derive(Args, Debug)]
@@ -218,9 +221,20 @@ pub fn draw(a: DrawArgs, out: &mut dyn Write) -> Result<()> {
         unit: job.unit,
         fractions: job.fractions,
     };
-    let render = |p: &Pattern| match (format, a.dimensions) {
-        (Format::Svg, true) => crate::svg::dimensioned(p, dims),
-        _ => format.one(p),
+    let kerf = match &a.kerf {
+        Some(k) => {
+            let k = parse_length(k, job.unit)?;
+            crate::error::at_least_zero("kerf", "the kerf", k)?;
+            k
+        }
+        None => 0.0,
+    };
+    let render = |p: &Pattern| {
+        let cut = crate::seam::kerf_compensated(p, kerf);
+        match (format, a.dimensions) {
+            (Format::Svg, true) => crate::svg::dimensioned(&cut, dims),
+            _ => format.one(&cut),
+        }
     };
     match (&a.out, &a.piece) {
         (_, Some(name)) => {

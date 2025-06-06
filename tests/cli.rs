@@ -505,3 +505,44 @@ fn drawing_with_dimensions() {
     ]);
     assert!(r.out.ends_with("EOF\n"));
 }
+
+#[test]
+fn drawing_with_a_kerf() {
+    let dir = scratch("drawing_with_a_kerf");
+    let spec = dir.join("job.toml");
+    std::fs::write(&spec, JOB).unwrap();
+    let plain = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--format",
+        "dxf",
+    ]);
+    let cut = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--format",
+        "dxf",
+        "--kerf",
+        "1.5",
+    ]);
+    assert_eq!(cut.code, OK, "{}", cut.err);
+    assert_ne!(plain.out, cut.out);
+    // The first vertex moves out by three quarters of a millimetre each way.
+    assert!(
+        cut.out.contains(" 10\n-0.75\n 20\n-0.75\n"),
+        "{}",
+        &cut.out[..600]
+    );
+    let r = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--kerf=-1",
+    ]);
+    assert_eq!(r.err, "seamwright: kerf: the kerf must be zero or more\n");
+}

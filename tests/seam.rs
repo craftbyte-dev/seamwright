@@ -235,3 +235,43 @@ fn a_strip_given_clockwise_still_names_its_edges() {
     extend_edge(&mut p, "upper", 4.0).unwrap();
     assert!(near(p.bounds().max.y, 14.0, 1e-12));
 }
+
+#[test]
+fn kerf_moves_outlines_out_and_holes_in() {
+    use seamwright::seam::{kerf_compensated, offset_closed};
+    let square = vec![
+        p2(0.0, 0.0),
+        p2(100.0, 0.0),
+        p2(100.0, 100.0),
+        p2(0.0, 100.0),
+    ];
+    let out = offset_closed(&square, 1.0);
+    assert!(
+        near2(out[0], p2(-1.0, -1.0)) && near2(out[2], p2(101.0, 101.0)),
+        "{out:?}"
+    );
+    assert_eq!(offset_closed(&square, 0.0), square);
+    let mut p = Pattern::rectangle("plate", 100.0, 100.0);
+    p.hole(vec![
+        p2(40.0, 40.0),
+        p2(60.0, 40.0),
+        p2(60.0, 60.0),
+        p2(40.0, 60.0),
+    ]);
+    let k = kerf_compensated(&p, 2.0);
+    let b = k.bounds();
+    assert!(near(b.width(), 102.0, 1e-9) && near(b.height(), 102.0, 1e-9));
+    let hole = seamwright::geom::Bounds::of(&k.holes[0]).unwrap();
+    assert!(near(hole.width(), 18.0, 1e-9), "{hole:?}");
+    assert_eq!(p.holes[0][0], p2(40.0, 40.0));
+    // A round outline grows by half the kerf times its perimeter, near enough.
+    let c = Cylinder::new(100.0, Cut::square(0.0), Cut::square(100.0)).unwrap();
+    let pipe = c.pattern("pipe");
+    let grown = kerf_compensated(&pipe, 3.0);
+    let want = pipe.area() + 1.5 * pipe.cut_length();
+    assert!(
+        near(grown.area(), want, want * 1e-3),
+        "{} {want}",
+        grown.area()
+    );
+}
