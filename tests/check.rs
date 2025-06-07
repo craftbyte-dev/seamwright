@@ -105,7 +105,7 @@ fn errors_come_first() {
     assert_eq!(f.len(), 4, "{f:?}");
     assert_eq!(
         f[0],
-        "error: wrap: wrap is 1888 x 300, bigger than the sheet; cut it in pieces"
+        "error: wrap: wrap is 1888 x 300, bigger than the sheet; pieces = 2 would fit"
     );
     assert_eq!(
         f[1],
@@ -142,4 +142,28 @@ fn a_part_that_is_its_own_mirror() {
         "[[part]]\nname = \"bin\"\nkind = \"hopper\"\nwidth = 600\nlength = 400\noutlet = [200, 200]\nheight = 300\noffset = [100, 50]\nhand = \"both\"\n",
     );
     assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn big_cones_are_told_how_many_pieces() {
+    let f = findings(
+        "thickness = 1\nsheet = \"2500 x 1250\"",
+        "[[part]]\nname = \"bin\"\nkind = \"cone\"\nbase = 2000\ntop = 800\nheight = 600\n",
+    );
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert!(
+        f[0].starts_with("error: bin: bin is ") && f[0].ends_with("; pieces = 3 would fit"),
+        "{f:?}"
+    );
+    let f = findings(
+        "thickness = 1\nsheet = \"2500 x 1250\"",
+        "[[part]]\nname = \"bin\"\nkind = \"cone\"\nbase = 2000\ntop = 800\nheight = 600\npieces = 3\n",
+    );
+    assert!(f.is_empty(), "{f:?}");
+    // A part that cannot be split keeps the plain advice.
+    let f = findings(
+        "thickness = 1\nsheet = \"600 x 600\"",
+        "[[part]]\nname = \"hood\"\nkind = \"transition\"\nwidth = 600\nlength = 600\ndiameter = 400\nheight = 400\n",
+    );
+    assert!(f.iter().any(|m| m.ends_with("; cut it in pieces")), "{f:?}");
 }

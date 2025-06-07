@@ -201,6 +201,32 @@ impl Checker<'_> {
         }
     }
 
+    /// For a cone or cylinder, the fewest pieces whose every pattern fits the
+    /// sheet, up to twelve.
+    fn pieces_to_fit(&self, name: &str, stock: Stock) -> Option<usize> {
+        let part = self.job.parts.iter().find(|p| p.name == name)?;
+        let (uw, uh) = (
+            stock.width - 2.0 * stock.margin,
+            stock.height - 2.0 * stock.margin,
+        );
+        (2..=12).find(|&n| {
+            let mut trial = part.clone();
+            match &mut trial.kind {
+                Kind::Cone { pieces, .. } | Kind::Cylinder { pieces, .. } => *pieces = n,
+                _ => return false,
+            }
+            self.job.part_pieces(&trial).is_ok_and(|ps| {
+                ps.iter().all(|p| {
+                    let mut pat = p.pattern.clone();
+                    pat.turn_to_fit();
+                    let b = pat.bounds();
+                    let (w, h) = (b.width(), b.height());
+                    (w <= uw && h <= uh) || (h <= uw && w <= uh)
+                })
+            })
+        })
+    }
+
     fn sheet(&mut self, pieces: &[Piece], stock: Stock) {
         let (uw, uh) = (
             stock.width - 2.0 * stock.margin,
@@ -212,11 +238,15 @@ impl Checker<'_> {
             let b = pattern.bounds();
             let (w, h) = (b.width(), b.height());
             if !((w <= uw && h <= uh) || (h <= uw && w <= uh)) {
+                let advice = match self.pieces_to_fit(&p.part, stock) {
+                    Some(n) => format!("pieces = {n} would fit"),
+                    None => "cut it in pieces".to_string(),
+                };
                 self.note(
                     Level::Error,
                     &p.part,
                     format!(
-                        "{} is {:.0} x {:.0}, bigger than the sheet; cut it in pieces",
+                        "{} is {:.0} x {:.0}, bigger than the sheet; {advice}",
                         pattern.name, w, h
                     ),
                 );

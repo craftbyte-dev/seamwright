@@ -76,8 +76,9 @@ impl Job {
                 diameter,
                 height,
                 tilt,
+                pieces,
             } => {
-                let c = Cylinder::new(
+                let mut c = Cylinder::new(
                     self.mean(*diameter),
                     Cut::square(0.0),
                     Cut {
@@ -85,7 +86,8 @@ impl Job {
                         tilt: *tilt,
                     },
                 )?;
-                vec![piece(c.pattern(name), 1)]
+                c.pieces = *pieces;
+                c.patterns(name).into_iter().map(|p| piece(p, 1)).collect()
             }
             Kind::Cone {
                 base,

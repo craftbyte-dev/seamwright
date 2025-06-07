@@ -27,6 +27,7 @@ kind = "cylinder"
 diameter = 200
 height = 600
 tilt = 0                     # slant of the top cut, degrees
+pieces = 1                   # panels round a pipe too big for one sheet
 quantity = 2
 joint = "grooved 6"
 edges = { top = "flange 10" }   # cylinder edges: top, bottom

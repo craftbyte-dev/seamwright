@@ -60,6 +60,8 @@ pub struct Cylinder {
     pub seam: f64,
     /// Points along each cut edge; 0 works it out from the chord tolerance.
     pub divisions: usize,
+    /// Panels round the circumference, for a pipe too big for one sheet.
+    pub pieces: usize,
 }
 
 impl Cylinder {
@@ -70,6 +72,7 @@ impl Cylinder {
             top,
             seam: 180.0,
             divisions: 0,
+            pieces: 1,
         };
         c.validate()?;
         Ok(c)
@@ -120,11 +123,30 @@ impl Cylinder {
     }
 
     /// The blank, seam at both ends, bottom cut along the lower edge.
+    /// The blank, seam at both ends, bottom cut along the lower edge.
     pub fn pattern(&self, name: &str) -> Pattern {
+        self.panel(name, 0, 1)
+    }
+
+    /// The blank cut into `pieces` equal panels round the circumference, for
+    /// a pipe too big for one sheet; each panel seams to the next.
+    pub fn patterns(&self, name: &str) -> Vec<Pattern> {
+        let pieces = self.pieces.max(1);
+        if pieces == 1 {
+            return vec![self.pattern(name)];
+        }
+        (0..pieces)
+            .map(|k| self.panel(&format!("{name} {} of {pieces}", k + 1), k, pieces))
+            .collect()
+    }
+
+    /// Panel `k` of `pieces` round the circumference.
+    fn panel(&self, name: &str, k: usize, pieces: usize) -> Pattern {
         let r = self.radius();
-        let n = sample::or_auto(self.divisions, r);
-        let start = self.seam.to_radians();
-        let along = |i: usize| (i as f64) / (n as f64) * TAU;
+        let n = sample::or_auto(self.divisions, r).div_ceil(pieces).max(4);
+        let start = self.seam.to_radians() + TAU * k as f64 / pieces as f64;
+        let span = TAU / pieces as f64;
+        let along = |i: usize| (i as f64) / (n as f64) * span;
         let lower: Vec<P2> = (0..=n)
             .map(|i| p2(r * along(i), self.bottom.at(r, start + along(i))))
             .collect();
@@ -137,16 +159,18 @@ impl Cylinder {
         outline.extend(upper);
         let mut p = Pattern::new(name, outline);
         p.name_strip(ends.0, ends.1, ["bottom", "seam end", "top", "seam start"]);
-        for quarter in 1..4 {
-            let i = n * quarter / 4;
-            let u = r * along(i);
-            p.line(
-                LineKind::Mark,
-                vec![
-                    p2(u, self.bottom.at(r, start + along(i))),
-                    p2(u, self.top.at(r, start + along(i))),
-                ],
-            );
+        if pieces == 1 {
+            for quarter in 1..4 {
+                let i = n * quarter / 4;
+                let u = r * along(i);
+                p.line(
+                    LineKind::Mark,
+                    vec![
+                        p2(u, self.bottom.at(r, start + along(i))),
+                        p2(u, self.top.at(r, start + along(i))),
+                    ],
+                );
+            }
         }
         p.to_origin();
         p

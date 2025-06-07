@@ -149,3 +149,32 @@ fn pattern_handling() {
     assert_eq!(Pattern::new("empty", vec![]).bounds().width(), 0.0);
     assert_eq!(LineKind::Seam.name(), "seam");
 }
+
+#[test]
+fn a_big_pipe_in_panels() {
+    let mut c = Cylinder::new(
+        1000.0,
+        Cut::square(0.0),
+        Cut {
+            height: 800.0,
+            tilt: 20.0,
+        },
+    )
+    .unwrap();
+    let whole = c.pattern("stack").area();
+    c.pieces = 3;
+    let panels = c.patterns("stack");
+    assert_eq!(panels.len(), 3);
+    assert_eq!(panels[2].name, "stack 3 of 3");
+    let sum: f64 = panels.iter().map(|p| p.area()).sum();
+    assert!(near(sum, whole, whole * 1e-9), "{sum} {whole}");
+    for p in &panels {
+        assert!(near(p.bounds().width(), 1000.0 * PI / 3.0, 1e-9));
+        assert!(p.edge_points("seam start").is_some() && p.edge_points("seam end").is_some());
+        assert!(p.lines.is_empty());
+    }
+    // The panels follow the wave round: the first and last differ on a slant cut.
+    assert!((panels[0].bounds().height() - panels[1].bounds().height()).abs() > 1.0);
+    c.pieces = 1;
+    assert_eq!(c.patterns("stack").len(), 1);
+}

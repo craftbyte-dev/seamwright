@@ -130,6 +130,7 @@ pub enum Kind {
         diameter: f64,
         height: f64,
         tilt: f64,
+        pieces: usize,
     },
     Cone {
         base: f64,
@@ -261,7 +262,7 @@ pub fn parse_sheet(text: &str, unit: Unit) -> Result<(f64, f64)> {
 const FIELDS: [(&str, &[&str]); 10] = [
     (
         "cylinder",
-        &["diameter", "height", "tilt", "joint", "edges"],
+        &["diameter", "height", "tilt", "pieces", "joint", "edges"],
     ),
     (
         "cone",
@@ -428,6 +429,7 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             diameter: r.need("diameter", &raw.diameter)?,
             height: r.need("height", &raw.height)?,
             tilt: r.angle(&raw.tilt, Some(0.0))?,
+            pieces: count(raw.pieces, 1),
         },
         "cone" => Kind::Cone {
             base: r.need("base", &raw.base)?,

@@ -109,12 +109,13 @@ tilt = "22.5deg"
             diameter,
             height,
             tilt,
+            pieces,
         } => {
             assert!(
                 near(diameter, 152.4) && near(height, 609.6),
                 "{diameter} {height}"
             );
-            assert_eq!(tilt, 22.5);
+            assert_eq!((tilt, pieces), (22.5, 1));
         }
         ref other => panic!("{other:?}"),
     }
