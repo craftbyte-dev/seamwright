@@ -305,3 +305,25 @@ fn a_job_sheet() {
         (1200.0, 600.0)
     );
 }
+
+#[test]
+fn errors_say_where_they_are() {
+    let e = error("[job]\nname = \"x\"\nmaterial = \"steel\"\nthickness = \n");
+    assert!(e.starts_with("spec: line 4, column "), "{e}");
+    let e = error("[job]\nname = \"x\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nkind = \"cone\"\nbase = [1, 2]\n");
+    assert!(e.starts_with("spec: line "), "{e}");
+    assert_eq!(seamwright::spec::line_and_column("ab\ncd", 4), (2, 2));
+    assert_eq!(seamwright::spec::line_and_column("ab", 99), (1, 3));
+}
+
+#[test]
+fn windows_files_read_the_same() {
+    let unix = format!(
+        "{HEAD}[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 100\nheight = 200\n"
+    );
+    let crlf = unix.replace('\n', "\r\n");
+    let bom = format!("{}{crlf}", char::from_u32(0xfeff).unwrap());
+    let a = Job::parse(&unix).unwrap();
+    assert_eq!(Job::parse(&crlf).unwrap(), a);
+    assert_eq!(Job::parse(&bom).unwrap(), a);
+}

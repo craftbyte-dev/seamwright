@@ -245,6 +245,22 @@ pub fn draw(a: DrawArgs, out: &mut dyn Write) -> Result<()> {
             out.write_all(render(&p.pattern).as_bytes()).map_err(io)
         }
         (Some(dir), None) => {
+            // Two piece names can make one file name; the second drawing would
+            // silently replace the first.
+            let mut seen: std::collections::HashMap<String, &str> = Default::default();
+            for p in &pieces {
+                let file = slug(&p.pattern.name);
+                if let Some(other) = seen.insert(file.clone(), &p.pattern.name) {
+                    return Err(Error::invalid(
+                        "draw",
+                        format!(
+                            "{other:?} and {:?} would both be written to {file}.{}",
+                            p.pattern.name,
+                            format.extension()
+                        ),
+                    ));
+                }
+            }
             std::fs::create_dir_all(dir).map_err(io)?;
             for p in &pieces {
                 let path = dir.join(format!("{}.{}", slug(&p.pattern.name), format.extension()));

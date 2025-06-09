@@ -237,6 +237,16 @@ pub struct Job {
     pub parts: Vec<Part>,
 }
 
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
+/// The line and column, counted from one, of a byte offset into `text`.
+pub fn line_and_column(text: &str, offset: usize) -> (usize, usize) {
+    let before = &text[..offset.min(text.len())];
+    let line = before.matches('\n').count() + 1;
+    let start = before.rfind('\n').map_or(0, |i| i + 1);
+    (line, before[start..].chars().count() + 1)
+}
+
 /// Read a sheet size such as `2440 x 1220` or `96x48in`. A unit written
 /// after the second size holds for both.
 pub fn parse_sheet(text: &str, unit: Unit) -> Result<(f64, f64)> {
@@ -549,8 +559,18 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
 
 impl Job {
     pub fn parse(text: &str) -> Result<Job> {
-        let raw: RawSpec =
-            toml::from_str(text).map_err(|e| Error::invalid("spec", e.message().to_string()))?;
+        // A file saved by a Windows editor may start with a byte order mark.
+        let text = text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(text);
+        let raw: RawSpec = toml::from_str(text).map_err(|e| {
+            let at = e
+                .span()
+                .map(|span| {
+                    let (line, column) = line_and_column(text, span.start);
+                    format!("line {line}, column {column}: ")
+                })
+                .unwrap_or_default();
+            Error::invalid("spec", format!("{at}{}", e.message()))
+        })?;
         let unit = match &raw.job.units {
             Some(u) => Unit::from_name(u)?,
             None => Unit::Mm,

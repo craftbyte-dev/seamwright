@@ -131,7 +131,14 @@ pub fn slug(name: &str) -> String {
 fn read_job(path: &Path) -> Result<Job> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| Error::invalid("spec", format!("{}: {e}", path.display())))?;
-    Job::parse(&text)
+    // A mistake in the file itself is reported against the file.
+    Job::parse(&text).map_err(|e| match e {
+        Error::Invalid {
+            what: "spec",
+            reason,
+        } => Error::invalid("spec", format!("{}: {reason}", path.display())),
+        other => other,
+    })
 }
 
 /// The two drawing formats: SVG to look at and print, DXF for a cutting table.

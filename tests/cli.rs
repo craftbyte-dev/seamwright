@@ -546,3 +546,37 @@ fn drawing_with_a_kerf() {
     ]);
     assert_eq!(r.err, "seamwright: kerf: the kerf must be zero or more\n");
 }
+
+#[test]
+fn two_pieces_one_file_name() {
+    let dir = scratch("two_pieces_one_file_name");
+    let spec = dir.join("job.toml");
+    std::fs::write(&spec, "[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"Hood\"\nkind = \"cylinder\"\ndiameter = 100\nheight = 100\n[[part]]\nname = \"hood\"\nkind = \"cylinder\"\ndiameter = 120\nheight = 100\n").unwrap();
+    let out = dir.join("svg");
+    let r = run(&["draw", spec.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    assert_eq!(r.code, FAILED);
+    assert_eq!(
+        r.err,
+        "seamwright: draw: \"Hood\" and \"hood\" would both be written to hood.svg\n"
+    );
+    assert!(!out.exists(), "nothing is written when names clash");
+}
+
+#[test]
+fn a_bad_file_is_named() {
+    let dir = scratch("a_bad_file_is_named");
+    let spec = dir.join("broken.toml");
+    std::fs::write(
+        &spec,
+        "[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = \n",
+    )
+    .unwrap();
+    let r = run(&["list", spec.to_str().unwrap()]);
+    assert_eq!(r.code, FAILED);
+    let want = format!("seamwright: spec: {}: line 4, column ", spec.display());
+    assert!(r.err.starts_with(&want), "{}", r.err);
+    // A mistake in a part is not about the file, so it names the part instead.
+    std::fs::write(&spec, "[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"c\"\nkind = \"cone\"\nbase = 10\n").unwrap();
+    let r = run(&["list", spec.to_str().unwrap()]);
+    assert_eq!(r.err, "seamwright: part \"c\": part: needs a height\n");
+}
