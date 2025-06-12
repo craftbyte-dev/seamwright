@@ -139,6 +139,7 @@ fn gores_and_branches() {
 fn parts_without_a_table() {
     let j = job();
     let pipe = j.parts.iter().find(|p| p.name == "pipe").unwrap();
+    // A cylinder has nothing to set out by hand beyond its own drawing.
     let e = table(&j, pipe).unwrap_err();
     assert!(
         e.to_string()
@@ -158,4 +159,34 @@ fn the_table_command() {
     let r = run(&["table", spec.to_str().unwrap(), "--part", "lid"]);
     assert_eq!(r.code, FAILED);
     assert_eq!(r.err, "seamwright: table: no part named \"lid\"\n");
+}
+
+#[test]
+fn a_brake_table() {
+    let j = Job::parse(
+        "[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 2\nk = 0.5\n[[part]]\nname = \"channel\"\nkind = \"profile\"\nprofile = \"25 90 50 -90 25\"\nlength = 1000\nradius = 2\n",
+    )
+    .unwrap();
+    let t = table(&j, &j.parts[0]).unwrap();
+    let lines: Vec<&str> = t.lines().collect();
+    let row = |what: &str, v: &str| format!("{what:<20} {v:>10} mm");
+    // 100 of legs less two deductions of 8 - 3pi/2 each.
+    let blank = 100.0 - 2.0 * (8.0 - 1.5 * std::f64::consts::PI);
+    assert_eq!(lines[1], row("blank", &format!("{blank:.1}")));
+    assert_eq!(lines[3], row("die", "12"));
+    assert!(
+        lines[5].starts_with("force") && lines[5].ends_with(" t"),
+        "{}",
+        lines[5]
+    );
+    assert_eq!(lines[6], "bend  way  angle  bend to  from start  from end");
+    assert!(
+        lines[7].starts_with("   1  up    90.0     90.2"),
+        "{}",
+        lines[7]
+    );
+    assert!(lines[8].starts_with("   2  dn    90.0"), "{}", lines[8]);
+    // The two bends sit the same distance from opposite ends.
+    let cols = |l: &str| l.split_whitespace().map(String::from).collect::<Vec<_>>();
+    assert_eq!(cols(lines[7])[4], cols(lines[8])[5]);
 }

@@ -167,3 +167,25 @@ fn big_cones_are_told_how_many_pieces() {
     );
     assert!(f.iter().any(|m| m.ends_with("; cut it in pieces")), "{f:?}");
 }
+
+#[test]
+fn a_bend_too_heavy_for_the_brake() {
+    // Six metres of 6 mm steel over a 50 mm die: 1.42 x 400 x 36 / 50 x 6 kN.
+    let f = findings(
+        "thickness = 6\nbrake = 200",
+        "[[part]]\nname = \"angle\"\nkind = \"profile\"\nprofile = \"75 90 75\"\nlength = 6000\nradius = 6\n",
+    );
+    let tonnes = 1.42 * 400.0 * 36.0 / 50.0 * 6.0 / 9.80665;
+    assert_eq!(
+        f,
+        [format!("error: angle: bending 6000 mm in a 50 mm die takes {tonnes:.0} t, more than the 200 t brake")]
+    );
+    let f = findings(
+        "thickness = 6\nbrake = 300",
+        "[[part]]\nname = \"angle\"\nkind = \"profile\"\nprofile = \"75 90 75\"\nlength = 6000\nradius = 6\n",
+    );
+    assert!(f.is_empty(), "{f:?}");
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\nbrake = 0\n")
+        .unwrap_err();
+    assert_eq!(e.to_string(), "job: brake must be above zero");
+}

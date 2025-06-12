@@ -69,6 +69,8 @@ struct RawJob {
     margin: Option<Value>,
     #[serde(default)]
     fractions: Option<u32>,
+    #[serde(default)]
+    brake: Option<f64>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -234,6 +236,8 @@ pub struct Job {
     pub sheet: Option<Stock>,
     /// For a job in inches, print sizes to this fraction of an inch.
     pub fractions: Option<u32>,
+    /// The rating of the shop's press brake, in metric tonnes.
+    pub brake: Option<f64>,
     pub parts: Vec<Part>,
 }
 
@@ -641,8 +645,12 @@ impl Job {
         if fractions.is_some() && unit != Unit::Inch {
             return Err(Error::invalid("job", "fractions are for jobs in inches"));
         }
+        if let Some(t) = raw.job.brake {
+            crate::error::positive("job", "brake", t)?;
+        }
         Ok(Job {
             fractions,
+            brake: raw.job.brake,
             name: raw.job.name,
             unit,
             material,

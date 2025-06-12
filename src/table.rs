@@ -1,12 +1,14 @@
 //! Layout tables: the figures a sheet metal worker sets out a part from by
 //! hand, with a rule, a trammel and a set of dividers.
 
+use crate::brake::Setup;
 use crate::branch::Branch;
 use crate::cone::Cone;
 use crate::elbow::Elbow;
 use crate::error::{Error, Result};
 use crate::hopper::Hopper;
 use crate::oblique::Oblique;
+use crate::profile::{Dimensions, Profile};
 use crate::spec::{Job, Kind, Part};
 use crate::transition::RectToRound;
 use crate::units::shop_length;
@@ -147,11 +149,50 @@ pub fn table(job: &Job, part: &Part) -> Result<String> {
                 let _ = writeln!(t.s, "{i:>7}  {v:>12}");
             }
         }
+        Kind::Profile {
+            profile,
+            length,
+            radius,
+            inside,
+        } => {
+            let prof = Profile::parse(profile)?;
+            let r = radius.unwrap_or_else(|| job.default_radius());
+            let dims = if *inside {
+                Dimensions::Inside
+            } else {
+                Dimensions::Outside
+            };
+            let blank = prof.blank(r, job.thickness, dims, |r| job.k_at(r))?;
+            t.row("blank", blank.length);
+            t.row("length", *length);
+            let worst = prof.angles.iter().map(|a| a.abs()).fold(0.0, f64::max);
+            let setup = Setup::plan(job.material, job.thickness, worst.max(1.0), *length, None)?;
+            t.row("die", setup.die);
+            t.row("least flange", setup.min_flange);
+            let _ = writeln!(
+                t.s,
+                "{:<20} {:>10.1} t",
+                "force",
+                setup.force.tonnes()
+            );
+            let _ = writeln!(t.s, "bend  way  angle  bend to  from start  from end");
+            for (i, b) in blank.bends.iter().enumerate() {
+                let to = job.bend_to(b.angle, r).unwrap_or(b.angle);
+                let (a, z) = (t.len(b.center), t.len(blank.length - b.center));
+                let _ = writeln!(
+                    t.s,
+                    "{:>4}  {:<3}  {:>5.1}  {to:>7.1}  {a:>10}  {z:>8}",
+                    i + 1,
+                    if b.up { "up" } else { "dn" },
+                    b.angle
+                );
+            }
+        }
         _ => {
             return Err(Error::invalid(
                 "table",
                 format!(
-                    "{} is laid out by its drawing; tables are for cones, obliques, transitions, hoppers, elbows and branches",
+                    "{} is laid out by its drawing; tables are for cones, obliques, transitions, hoppers, elbows, branches and profiles",
                     part.name
                 ),
             ))

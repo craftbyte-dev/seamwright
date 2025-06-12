@@ -16,6 +16,7 @@ sheet = "2440 x 1220"        # stock sheet for nesting
 gap = 5                      # between blanks on the sheet
 margin = 10                  # clear round the sheet edge
 # fractions = 16             # jobs in inches: print sizes to sixteenths
+# brake = 100                # the press brake's rating in tonnes, for check
 
 # A joint closes a part on its two seam edges; edges takes finishes and
 # joints on the others. Seams: lap, grooved, pittsburgh, standing, hem,

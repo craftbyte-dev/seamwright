@@ -104,6 +104,22 @@ impl Checker<'_> {
             );
         }
         let die = brake::choose_die(t);
+        if let (Some(rating), Some(length)) = (self.job.brake, part_length(part)) {
+            let worst = p.angles.iter().map(|a| a.abs()).fold(1.0, f64::max);
+            if let Ok(s) = brake::Setup::plan(m, t, worst, length, Some(die)) {
+                if s.force.tonnes() > rating {
+                    self.note(
+                        Level::Error,
+                        &part.name,
+                        format!(
+                            "bending {} mm in a {die} mm die takes {:.0} t, more than the {rating} t brake",
+                            crate::svg::num(length),
+                            s.force.tonnes()
+                        ),
+                    );
+                }
+            }
+        }
         for (i, a) in p.angles.iter().enumerate() {
             let need = brake::min_flange(die, a.abs());
             for leg in [i, i + 1] {
@@ -252,6 +268,14 @@ impl Checker<'_> {
                 );
             }
         }
+    }
+}
+
+/// The length along the bends of a profile part.
+fn part_length(part: &Part) -> Option<f64> {
+    match part.kind {
+        Kind::Profile { length, .. } => Some(length),
+        _ => None,
     }
 }
 
