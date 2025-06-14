@@ -143,7 +143,8 @@ pub fn text(job: &Job, rows: &[Row]) -> String {
     s
 }
 
-fn csv_field(v: &str) -> String {
+/// A field for CSV, quoted if it holds a comma, a quote or a line break.
+pub fn csv_field(v: &str) -> String {
     if v.contains([',', '"', '\n']) {
         format!("\"{}\"", v.replace('"', "\"\""))
     } else {

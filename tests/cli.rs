@@ -580,3 +580,35 @@ fn a_bad_file_is_named() {
     let r = run(&["list", spec.to_str().unwrap()]);
     assert_eq!(r.err, "seamwright: part \"c\": part: needs a height\n");
 }
+
+#[test]
+fn nest_lists_offcuts_and_placements() {
+    let dir = scratch("nest_lists_offcuts_and_placements");
+    let spec = dir.join("job.toml");
+    std::fs::write(
+        &spec,
+        JOB.replace("gauge = 24\n", "gauge = 24\nsheet = \"2440 x 1220\"\n"),
+    )
+    .unwrap();
+    let r = run(&["nest", spec.to_str().unwrap()]);
+    assert!(
+        r.out.lines().nth(1).unwrap().contains(", offcut "),
+        "{}",
+        r.out
+    );
+    let r = run(&["nest", spec.to_str().unwrap(), "--list", "csv"]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "sheet,piece,copy,x_mm,y_mm,width_mm,height_mm,turned"
+    );
+    assert_eq!(lines.len(), 1 + 6);
+    assert!(
+        lines.iter().any(|l| l.starts_with("1,pipe,4,")),
+        "{}",
+        r.out
+    );
+    let r = run(&["nest", spec.to_str().unwrap(), "--list", "xml"]);
+    assert_eq!(r.err, "seamwright: cannot read nest list from \"xml\"\n");
+}

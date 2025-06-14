@@ -56,6 +56,9 @@ pub struct Placement {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Sheet {
     pub placements: Vec<Placement>,
+    /// The largest clear rectangle left on the sheet, width by height: an
+    /// offcut worth keeping, or none if the sheet is full.
+    pub offcut: Option<(f64, f64)>,
 }
 
 impl Sheet {
@@ -303,7 +306,18 @@ pub fn nest(pieces: &[Piece], stock: Stock) -> Result<Nest> {
     }
     Ok(Nest {
         stock,
-        sheets: sheets.into_iter().map(|(s, _)| s).collect(),
+        sheets: sheets
+            .into_iter()
+            .map(|(mut sheet, space)| {
+                sheet.offcut = space
+                    .free
+                    .iter()
+                    .map(|f| ((f.w - g).max(0.0), (f.h - g).max(0.0)))
+                    .filter(|(w, h)| *w > 0.0 && *h > 0.0)
+                    .max_by(|a, b| (a.0 * a.1).total_cmp(&(b.0 * b.1)));
+                sheet
+            })
+            .collect(),
     })
 }
 

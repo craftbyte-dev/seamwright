@@ -174,3 +174,18 @@ fn many_mixed_blanks_never_overlap() {
     seen.dedup();
     assert_eq!(seen.len(), wanted);
 }
+
+#[test]
+fn the_offcut_left_on_a_sheet() {
+    let mut stock = Stock::new(1000.0, 1000.0).unwrap();
+    stock.margin = 0.0;
+    stock.gap = 0.0;
+    let n = nest(&[piece("plate", 1000.0, 300.0, 1)], stock).unwrap();
+    assert_eq!(n.sheets[0].offcut, Some((1000.0, 700.0)));
+    let full = nest(&[piece("plate", 1000.0, 1000.0, 1)], stock).unwrap();
+    assert_eq!(full.sheets[0].offcut, None);
+    stock.gap = 10.0;
+    let n = nest(&[piece("plate", 600.0, 300.0, 1)], stock).unwrap();
+    let (w, h) = n.sheets[0].offcut.unwrap();
+    assert!((w * h - 1000.0 * 690.0).abs() < 1e-6, "{w} {h}");
+}

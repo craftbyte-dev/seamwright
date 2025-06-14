@@ -42,6 +42,9 @@ pub struct NestArgs {
     out: Option<PathBuf>,
     #[arg(long, default_value = "svg")]
     format: String,
+    /// text to read, or csv: one row for every blank placed
+    #[arg(long, default_value = "text")]
+    list: String,
 }
 
 #[derive(Args, Debug)]
@@ -161,6 +164,32 @@ pub fn nest(a: NestArgs, out: &mut dyn Write) -> Result<()> {
     let stock = stock(&a, &job)?;
     let n = nest::nest(&job.pieces()?, stock)?;
     let f = |v: f64| format_length(v, job.unit, 1);
+    match a.list.as_str() {
+        "text" => {}
+        "csv" => {
+            writeln!(out, "sheet,piece,copy,x_mm,y_mm,width_mm,height_mm,turned").map_err(io)?;
+            for (i, sheet) in n.sheets.iter().enumerate() {
+                for p in &sheet.placements {
+                    let b = p.pattern.bounds();
+                    writeln!(
+                        out,
+                        "{},{},{},{:.1},{:.1},{:.1},{:.1},{}",
+                        i + 1,
+                        report::csv_field(&p.pattern.name),
+                        p.copy + 1,
+                        b.min.x,
+                        b.min.y,
+                        b.width(),
+                        b.height(),
+                        p.turned
+                    )
+                    .map_err(io)?;
+                }
+            }
+            return Ok(());
+        }
+        other => return Err(Error::parse("nest list", other)),
+    }
     let sheets = if n.sheets.len() == 1 {
         "sheet"
     } else {
@@ -178,9 +207,13 @@ pub fn nest(a: NestArgs, out: &mut dyn Write) -> Result<()> {
     .map_err(io)?;
     let area = stock.width * stock.height;
     for (i, sheet) in n.sheets.iter().enumerate() {
+        let offcut = match sheet.offcut {
+            Some((w, h)) => format!(", offcut {} x {}", f(w), f(h)),
+            None => String::new(),
+        };
         writeln!(
             out,
-            "sheet {}: {} blanks, {:.1}% used",
+            "sheet {}: {} blanks, {:.1}% used{offcut}",
             i + 1,
             sheet.placements.len(),
             100.0 * sheet.used() / area
