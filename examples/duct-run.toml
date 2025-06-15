@@ -1,0 +1,39 @@
+# A run of rectangular supply duct: a radius elbow on Pittsburgh corners, a
+# transition down to round, and a reducer offset to clear a beam.
+
+[job]
+name = "duct run"
+material = "galvanized"
+gauge = 22
+sheet = "2440 x 1220"
+brake = 100
+
+[[part]]
+name = "elbow"
+kind = "rect-elbow"
+width = 500
+depth = 300
+radius = 250
+tangent = 50
+joint = "pittsburgh 8"
+
+[[part]]
+name = "boot"
+kind = "transition"
+width = 500
+length = 300
+diameter = 300
+height = 350
+joint = "lap 10"
+edges = { rectangle = "flange 25" }
+
+[[part]]
+name = "drop"
+kind = "hopper"
+width = 500
+length = 300
+outlet = [400, 250]
+height = 200
+offset = [50, 0]
+hand = "both"
+joint = "lap 10"

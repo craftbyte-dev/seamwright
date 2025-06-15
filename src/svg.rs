@@ -86,20 +86,30 @@ pub struct Dimensions {
 
 /// Draw one pattern with its overall width below it and height to its left.
 pub fn dimensioned(p: &Pattern, d: Dimensions) -> String {
-    draw(&[p], p.bounds(), Some(d))
+    draw(&[p], p.bounds(), Some(d), &[])
+}
+
+/// Height given to each line of a title block.
+pub const TITLE_LINE: f64 = 6.0;
+
+/// One pattern as a shop drawing: dimensions if asked for, and a title block
+/// of `title` lines above it saying what it is and how many to cut.
+pub fn shop_drawing(p: &Pattern, dims: Option<Dimensions>, title: &[String]) -> String {
+    draw(&[p], p.bounds(), dims, title)
 }
 
 /// Draw several patterns, already placed, on one page.
 pub fn page(patterns: &[&Pattern], area: Bounds) -> String {
-    draw(patterns, area, None)
+    draw(patterns, area, None, &[])
 }
 
-fn draw(patterns: &[&Pattern], area: Bounds, dims: Option<Dimensions>) -> String {
+fn draw(patterns: &[&Pattern], area: Bounds, dims: Option<Dimensions>, title: &[String]) -> String {
     let pad = if dims.is_some() { DIMENSION_SPACE } else { 0.0 };
+    let head = TITLE_LINE * title.len() as f64;
     let w = area.width() + 2.0 * MARGIN + pad;
-    let h = area.height() + 2.0 * MARGIN + pad;
+    let h = area.height() + 2.0 * MARGIN + pad + head;
     let f = Frame {
-        top: area.max.y + MARGIN,
+        top: area.max.y + MARGIN + head,
         left: area.min.x - MARGIN - pad,
     };
     let mut s = String::new();
@@ -145,6 +155,20 @@ fn draw(patterns: &[&Pattern], area: Bounds, dims: Option<Dimensions>) -> String
     }
     if let Some(d) = dims {
         dimension_lines(&mut s, &f, area, d);
+    }
+    if !title.is_empty() {
+        let _ = writeln!(s, r#"<g class="title">"#);
+        for (i, line) in title.iter().enumerate() {
+            let size = if i == 0 { 5 } else { 4 };
+            let _ = writeln!(
+                s,
+                r#"  <text x="{}" y="{}" font-family="sans-serif" font-size="{size}">{}</text>"#,
+                num(MARGIN),
+                num(MARGIN / 2.0 + TITLE_LINE * (i as f64 + 0.7)),
+                escape(line)
+            );
+        }
+        let _ = writeln!(s, "</g>");
     }
     s.push_str("</svg>\n");
     s

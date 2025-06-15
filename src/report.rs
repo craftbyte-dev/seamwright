@@ -82,6 +82,11 @@ pub fn mass_in(kg: f64, unit: Unit) -> (f64, &'static str) {
     }
 }
 
+/// The sheet a job is cut from, as a line for a list or a drawing.
+pub fn sheet_line(job: &Job) -> String {
+    thickness_line(job)
+}
+
 fn thickness_line(job: &Job) -> String {
     let t = format_length(job.thickness, job.unit, crate::cli::places(job.unit));
     // Sheet is called up in decimals, even in a shop that works in fractions.

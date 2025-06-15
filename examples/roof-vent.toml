@@ -1,0 +1,31 @@
+# A plumbing vent through a 6 in 12 pitch roof, laid out in inches and
+# sixteenths for the shop that works in them.
+
+[job]
+name = "roof vent"
+units = "in"
+fractions = 16
+material = "galvanized"
+gauge = 26
+sheet = "96 x 48in"
+gap = "1/8"
+margin = "1/2"
+
+[[part]]
+name = "jack"
+kind = "flashing"
+diameter = 4
+angle = 26.57
+height = 4
+width = 12
+length = 14
+joint = "lap 1/2"
+edges = { top = "hem 3/8" }
+
+[[part]]
+name = "stack"
+kind = "cylinder"
+diameter = 4
+height = 30
+quantity = 2
+joint = "grooved 1/4"

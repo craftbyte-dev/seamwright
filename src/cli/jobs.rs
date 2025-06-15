@@ -65,6 +65,9 @@ pub struct DrawArgs {
     /// Width of the cut: outlines move out and holes in by half of it
     #[arg(long)]
     kerf: Option<String>,
+    /// Put a title block on each SVG drawing: job, piece, quantity and sheet
+    #[arg(long)]
+    title: bool,
 }
 
 #[derive(Args, Debug)]
@@ -262,10 +265,22 @@ pub fn draw(a: DrawArgs, out: &mut dyn Write) -> Result<()> {
         }
         None => 0.0,
     };
-    let render = |p: &Pattern| {
-        let cut = crate::seam::kerf_compensated(p, kerf);
-        match (format, a.dimensions) {
-            (Format::Svg, true) => crate::svg::dimensioned(&cut, dims),
+    let sheet = report::sheet_line(&job);
+    let render = |piece: &crate::job::Piece| {
+        let cut = crate::seam::kerf_compensated(&piece.pattern, kerf);
+        match format {
+            Format::Svg if a.dimensions || a.title => {
+                let title = if a.title {
+                    vec![
+                        job.name.clone(),
+                        format!("{}, {} off", piece.pattern.name, piece.quantity),
+                        sheet.clone(),
+                    ]
+                } else {
+                    Vec::new()
+                };
+                crate::svg::shop_drawing(&cut, a.dimensions.then_some(dims), &title)
+            }
             _ => format.one(&cut),
         }
     };
@@ -275,7 +290,7 @@ pub fn draw(a: DrawArgs, out: &mut dyn Write) -> Result<()> {
                 .iter()
                 .find(|p| &p.pattern.name == name)
                 .ok_or_else(|| Error::invalid("draw", format!("no piece named {name:?}")))?;
-            out.write_all(render(&p.pattern).as_bytes()).map_err(io)
+            out.write_all(render(p).as_bytes()).map_err(io)
         }
         (Some(dir), None) => {
             // Two piece names can make one file name; the second drawing would
@@ -297,7 +312,7 @@ pub fn draw(a: DrawArgs, out: &mut dyn Write) -> Result<()> {
             std::fs::create_dir_all(dir).map_err(io)?;
             for p in &pieces {
                 let path = dir.join(format!("{}.{}", slug(&p.pattern.name), format.extension()));
-                std::fs::write(&path, render(&p.pattern)).map_err(io)?;
+                std::fs::write(&path, render(p)).map_err(io)?;
                 writeln!(out, "wrote {} ({} off)", path.display(), p.quantity).map_err(io)?;
             }
             Ok(())

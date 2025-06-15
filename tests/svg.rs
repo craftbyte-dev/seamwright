@@ -103,3 +103,23 @@ fn overall_dimensions() {
     // Without dimensions the drawing is as before.
     assert!(!pattern(&p).contains("dimensions"));
 }
+
+#[test]
+fn a_title_block_makes_room_above() {
+    use seamwright::svg::{shop_drawing, TITLE_LINE};
+    let p = Pattern::rectangle("plate", 100.0, 50.0);
+    let plain = shop_drawing(&p, None, &[]);
+    assert_eq!(plain, pattern(&p));
+    let titled = shop_drawing(&p, None, &["job".into(), "plate & lid".into()]);
+    let h = 50.0 + 2.0 * MARGIN + 2.0 * TITLE_LINE;
+    assert!(
+        titled.contains(&format!(r#"viewBox="0 0 120 {h}""#)),
+        "{titled}"
+    );
+    assert!(titled.contains(">plate &amp; lid</text>"));
+    // The pattern moves down to leave the room: its top corner sits below the title.
+    assert!(
+        titled.contains(r#"<polygon points="10,72 110,72 110,22 10,22""#),
+        "{titled}"
+    );
+}

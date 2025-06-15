@@ -612,3 +612,26 @@ fn nest_lists_offcuts_and_placements() {
     let r = run(&["nest", spec.to_str().unwrap(), "--list", "xml"]);
     assert_eq!(r.err, "seamwright: cannot read nest list from \"xml\"\n");
 }
+
+#[test]
+fn drawings_with_a_title_block() {
+    let dir = scratch("drawings_with_a_title_block");
+    let spec = dir.join("job.toml");
+    std::fs::write(&spec, JOB).unwrap();
+    let r = run(&["draw", spec.to_str().unwrap(), "--piece", "pipe", "--title"]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(r.out.contains(r#"<g class="title">"#));
+    assert!(r.out.contains(">test</text>"));
+    assert!(r.out.contains(">pipe, 4 off</text>"), "{}", r.out);
+    assert!(r.out.contains(">galvanized 24 gauge (0.701 mm)</text>"));
+    assert!(!r.out.contains("dimensions"));
+    let both = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--title",
+        "--dimensions",
+    ]);
+    assert!(both.out.contains("dimensions") && both.out.contains("title"));
+}
