@@ -39,3 +39,6 @@ pub mod unfold;
 pub mod units;
 
 pub use error::{Error, Result};
+
+/// The program and version, written into every drawing and export.
+pub const GENERATOR: &str = concat!("seamwright ", env!("CARGO_PKG_VERSION"));

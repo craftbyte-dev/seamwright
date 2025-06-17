@@ -119,6 +119,7 @@ fn draw(patterns: &[&Pattern], area: Bounds, dims: Option<Dimensions>, title: &[
         w = num(w),
         h = num(h)
     );
+    let _ = writeln!(s, "<desc>drawn by {}</desc>", crate::GENERATOR);
     for p in patterns {
         let _ = writeln!(s, r#"<g id="{}">"#, escape(&p.name));
         let _ = writeln!(

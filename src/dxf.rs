@@ -6,6 +6,7 @@
 
 use crate::pattern::{LineKind, Pattern};
 use crate::svg::num;
+use crate::units::Unit;
 use std::fmt::Write;
 
 /// The layers, with the colour number each is drawn in.
@@ -26,11 +27,19 @@ fn layer(kind: LineKind) -> &'static str {
     }
 }
 
-struct Out(String);
+struct Out {
+    text: String,
+    /// Drawing units in a millimetre.
+    scale: f64,
+}
 
 impl Out {
     fn pair(&mut self, code: u16, value: impl std::fmt::Display) {
-        let _ = writeln!(self.0, "{code:>3}\n{value}");
+        let _ = writeln!(self.text, "{code:>3}\n{value}");
+    }
+
+    fn len(&self, mm: f64) -> String {
+        num(mm * self.scale)
     }
 
     fn polyline(&mut self, layer: &str, points: &[crate::geom::P2], closed: bool) {
@@ -41,28 +50,45 @@ impl Out {
         for p in points {
             self.pair(0, "VERTEX");
             self.pair(8, layer);
-            self.pair(10, num(p.x));
-            self.pair(20, num(p.y));
+            let (x, y) = (self.len(p.x), self.len(p.y));
+            self.pair(10, x);
+            self.pair(20, y);
         }
         self.pair(0, "SEQEND");
         self.pair(8, layer);
     }
 }
 
-/// One pattern alone in a drawing.
+/// One pattern alone in a drawing, in millimetres.
 pub fn pattern(p: &Pattern) -> String {
     page(&[p])
 }
 
-/// Several patterns, already placed, in one drawing.
+/// Several patterns, already placed, in one drawing, in millimetres.
 pub fn page(patterns: &[&Pattern]) -> String {
-    let mut o = Out(String::new());
+    page_in(patterns, Unit::Mm)
+}
+
+/// Several patterns in one drawing in `unit`, so a table set up in inches
+/// reads the sizes it expects.
+pub fn page_in(patterns: &[&Pattern], unit: Unit) -> String {
+    let mut o = Out {
+        text: String::new(),
+        scale: 1.0 / unit.scale(),
+    };
+    o.pair(999, crate::GENERATOR);
     o.pair(0, "SECTION");
     o.pair(2, "HEADER");
     o.pair(9, "$ACADVER");
     o.pair(1, "AC1009");
     o.pair(9, "$INSUNITS");
-    o.pair(70, 4);
+    o.pair(
+        70,
+        match unit {
+            Unit::Mm => 4,
+            Unit::Inch => 1,
+        },
+    );
     o.pair(0, "ENDSEC");
     o.pair(0, "SECTION");
     o.pair(2, "TABLES");
@@ -91,19 +117,21 @@ pub fn page(patterns: &[&Pattern]) -> String {
         for l in &p.labels {
             o.pair(0, "TEXT");
             o.pair(8, "TEXT");
-            o.pair(10, num(l.at.x));
-            o.pair(20, num(l.at.y));
-            o.pair(40, 5);
+            let (x, y) = (o.len(l.at.x), o.len(l.at.y));
+            o.pair(10, &x);
+            o.pair(20, &y);
+            let h = o.len(5.0);
+            o.pair(40, h);
             // DXF text runs to the end of its line, so a label keeps to one.
             o.pair(1, l.text.replace(['\n', '\r'], " "));
             o.pair(72, 1);
-            o.pair(11, num(l.at.x));
-            o.pair(21, num(l.at.y));
+            o.pair(11, x);
+            o.pair(21, y);
         }
     }
     o.pair(0, "ENDSEC");
     o.pair(0, "EOF");
-    o.0
+    o.text
 }
 
 /// Read a DXF back as its group code and value pairs, for checking a drawing.

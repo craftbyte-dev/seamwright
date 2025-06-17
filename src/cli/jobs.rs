@@ -242,7 +242,8 @@ pub fn nest(a: NestArgs, out: &mut dyn Write) -> Result<()> {
             let mut all: Vec<&Pattern> = vec![&outline];
             all.extend(sheet.placements.iter().map(|p| &p.pattern));
             let path = dir.join(format!("sheet-{}.{}", i + 1, format.extension()));
-            std::fs::write(&path, format.page(&all, nest::sheet_bounds(stock))).map_err(io)?;
+            let text = format.page(&all, nest::sheet_bounds(stock), job.unit);
+            std::fs::write(&path, text).map_err(io)?;
             writeln!(out, "wrote {}", path.display()).map_err(io)?;
         }
     }
@@ -281,7 +282,7 @@ pub fn draw(a: DrawArgs, out: &mut dyn Write) -> Result<()> {
                 };
                 crate::svg::shop_drawing(&cut, a.dimensions.then_some(dims), &title)
             }
-            _ => format.one(&cut),
+            _ => format.one(&cut, job.unit),
         }
     };
     match (&a.out, &a.piece) {

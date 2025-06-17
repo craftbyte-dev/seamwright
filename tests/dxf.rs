@@ -14,11 +14,14 @@ fn panel() -> Pattern {
 fn a_drawing_in_release_twelve() {
     let d = pattern(&panel());
     let v = pairs(&d);
-    assert_eq!(v[0], (0, "SECTION".into()));
+    // A comment naming the program comes first, then the sections.
+    assert_eq!(v[0].0, 999);
+    assert_eq!(v[1], (0, "SECTION".into()));
     assert!(v.contains(&(1, "AC1009".into())));
     assert_eq!(v.last().unwrap(), &(0, "EOF".into()));
     // Every code sits right aligned in three columns, value on the next line.
-    assert!(d.starts_with("  0\nSECTION\n  2\nHEADER\n"));
+    assert!(d.starts_with("999\nseamwright "));
+    assert!(d.contains("\n  0\nSECTION\n  2\nHEADER\n"));
     let layers: Vec<_> = v
         .windows(2)
         .filter(|w| w[0] == (0, "LAYER".into()) && w[1].0 == 2)
@@ -89,4 +92,33 @@ fn open_cuts_go_on_the_cut_layer() {
     assert_eq!(cut_polylines, 2);
     assert_eq!(p.cut_length(), 500.0);
     assert!(seamwright::svg::pattern(&p).contains(r#"class="cut""#));
+}
+
+#[test]
+fn drawings_in_inches_and_the_generator() {
+    use seamwright::dxf::page_in;
+    use seamwright::units::{Unit, MM_PER_INCH};
+    let p = Pattern::rectangle("plate", 12.0 * MM_PER_INCH, 6.0 * MM_PER_INCH);
+    let v = pairs(&page_in(&[&p], Unit::Inch));
+    assert_eq!(v[0], (999, seamwright::GENERATOR.to_string()));
+    let units = v
+        .iter()
+        .position(|x| *x == (9, "$INSUNITS".into()))
+        .unwrap();
+    assert_eq!(v[units + 1], (70, "1".into()));
+    let xs: Vec<_> = v
+        .iter()
+        .filter(|x| x.0 == 10)
+        .map(|x| x.1.as_str())
+        .collect();
+    assert_eq!(&xs[..4], ["0", "12", "12", "0"]);
+    let mm = pairs(&pattern(&p));
+    let units = mm
+        .iter()
+        .position(|x| *x == (9, "$INSUNITS".into()))
+        .unwrap();
+    assert_eq!(mm[units + 1], (70, "4".into()));
+    assert!(seamwright::svg::pattern(&p)
+        .contains(&format!("<desc>drawn by {}</desc>", seamwright::GENERATOR)));
+    assert!(seamwright::GENERATOR.starts_with("seamwright 0."));
 }

@@ -164,17 +164,19 @@ impl Format {
         }
     }
 
-    fn one(self, p: &Pattern) -> String {
+    /// A drawing of one pattern. SVG is always full size in millimetres; DXF
+    /// is drawn in the job's own units.
+    fn one(self, p: &Pattern, unit: Unit) -> String {
         match self {
             Format::Svg => crate::svg::pattern(p),
-            Format::Dxf => crate::dxf::pattern(p),
+            Format::Dxf => crate::dxf::page_in(&[p], unit),
         }
     }
 
-    fn page(self, patterns: &[&Pattern], area: crate::geom::Bounds) -> String {
+    fn page(self, patterns: &[&Pattern], area: crate::geom::Bounds, unit: Unit) -> String {
         match self {
             Format::Svg => crate::svg::page(patterns, area),
-            Format::Dxf => crate::dxf::page(patterns),
+            Format::Dxf => crate::dxf::page_in(patterns, unit),
         }
     }
 }

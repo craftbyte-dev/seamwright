@@ -198,7 +198,7 @@ fn drawing_a_job() {
         "dxf",
     ]);
     assert_eq!(r.code, OK, "{}", r.err);
-    assert!(r.out.starts_with("  0\nSECTION\n") && r.out.ends_with("EOF\n"));
+    assert!(r.out.starts_with("999\nseamwright ") && r.out.ends_with("EOF\n"));
     let dxf = dir.join("dxf");
     let r = run(&[
         "draw",
@@ -634,4 +634,23 @@ fn drawings_with_a_title_block() {
         "--dimensions",
     ]);
     assert!(both.out.contains("dimensions") && both.out.contains("title"));
+}
+
+#[test]
+fn an_inch_job_draws_dxf_in_inches() {
+    let dir = scratch("an_inch_job_draws_dxf_in_inches");
+    let spec = dir.join("vent.toml");
+    std::fs::write(&spec, "[job]\nname = \"v\"\nunits = \"in\"\nmaterial = \"galv\"\ngauge = 26\n[[part]]\nname = \"pipe\"\nkind = \"cylinder\"\ndiameter = 4\nheight = 10\n").unwrap();
+    let r = run(&[
+        "draw",
+        spec.to_str().unwrap(),
+        "--piece",
+        "pipe",
+        "--format",
+        "dxf",
+    ]);
+    assert_eq!(r.code, OK, "{}", r.err);
+    assert!(r.out.contains("$INSUNITS\n 70\n1\n"), "{}", &r.out[..300]);
+    // Ten inches tall, written as ten, not 254.
+    assert!(r.out.contains(" 20\n10\n") && !r.out.contains(" 20\n254\n"));
 }

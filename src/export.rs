@@ -109,7 +109,7 @@ pub fn job_json(job: &Job, pieces: &[Piece]) -> String {
     let rows = report::rows(job, pieces);
     let t = report::totals(&rows);
     let doc = Doc {
-        generator: format!("seamwright {}", env!("CARGO_PKG_VERSION")),
+        generator: crate::GENERATOR.to_string(),
         job: &job.name,
         material: job.material.name,
         thickness_mm: round(job.thickness, 4),
