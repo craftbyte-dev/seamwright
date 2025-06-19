@@ -339,3 +339,23 @@ fn both_hands_of_an_offset_part() {
     let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"p\"\nkind = \"cylinder\"\ndiameter = 9\nheight = 9\nhand = \"up\"\n").unwrap_err();
     assert_eq!(e.to_string(), "part \"p\": cannot read hand from \"up\"");
 }
+
+#[test]
+fn a_reducer_cut_to_a_slope() {
+    let j = job("[[part]]\nname = \"r\"\nkind = \"cone\"\nbase = 399\ntop = 199\nheight = 300\ntilt = 10\njoint = \"lap 8\"\n");
+    let p = j.pieces().unwrap();
+    assert_eq!(p.len(), 1);
+    assert_eq!(
+        p[0].pattern
+            .lines
+            .iter()
+            .filter(|l| l.kind == LineKind::Seam)
+            .count(),
+        1
+    );
+    let e = Job::parse("[job]\nname = \"t\"\nmaterial = \"steel\"\nthickness = 1\n[[part]]\nname = \"r\"\nkind = \"cone\"\nbase = 399\ntop = 199\nheight = 300\ntilt = 10\npieces = 2\n").unwrap().pieces().unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "part \"r\": cone: a cone with a tilted top is laid out in one piece"
+    );
+}

@@ -139,6 +139,7 @@ pub enum Kind {
         top: f64,
         height: f64,
         pieces: usize,
+        tilt: f64,
     },
     Oblique {
         base: f64,
@@ -280,7 +281,7 @@ const FIELDS: [(&str, &[&str]); 10] = [
     ),
     (
         "cone",
-        &["base", "top", "height", "pieces", "joint", "edges"],
+        &["base", "top", "height", "pieces", "tilt", "joint", "edges"],
     ),
     (
         "oblique",
@@ -450,6 +451,7 @@ fn read_part(raw: &RawPart, index: usize, r: &Reader) -> Result<Part> {
             top: r.or(&raw.top, 0.0)?,
             height: r.need("height", &raw.height)?,
             pieces: count(raw.pieces, 1),
+            tilt: r.angle(&raw.tilt, Some(0.0))?,
         },
         "oblique" => Kind::Oblique {
             base: r.need("base", &raw.base)?,

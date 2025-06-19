@@ -40,6 +40,7 @@ base = 300
 top = 200                    # 0 or left out for a cone to a point
 height = 150
 pieces = 1                   # split a big cone into equal pieces
+tilt = 0                     # tilt of the top cut; top is then its diameter on the axis
 joint = "lap 10"
 edges = { base = "flange 10" }   # cone edges: base, top
 

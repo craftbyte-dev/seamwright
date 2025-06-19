@@ -6,7 +6,7 @@ use crate::branch::Branch;
 use crate::cone::Cone;
 use crate::cylinder::{Cut, Cylinder};
 use crate::elbow::Elbow;
-use crate::error::{PartContext, Result};
+use crate::error::{Error, PartContext, Result};
 use crate::flashing::Flashing;
 use crate::geom::p2;
 use crate::hopper::Hopper;
@@ -94,11 +94,23 @@ impl Job {
                 top,
                 height,
                 pieces,
+                tilt,
             } => {
                 let top = if *top > 0.0 { self.mean(*top) } else { 0.0 };
                 let mut c = Cone::new(self.mean(*base), top, *height)?;
                 c.pieces = *pieces;
-                c.patterns(name).into_iter().map(|p| piece(p, 1)).collect()
+                c.top_tilt = *tilt;
+                if *tilt != 0.0 {
+                    if *pieces > 1 {
+                        return Err(Error::invalid(
+                            "cone",
+                            "a cone with a tilted top is laid out in one piece",
+                        ));
+                    }
+                    vec![piece(c.tilted_pattern(name)?, 1)]
+                } else {
+                    c.patterns(name).into_iter().map(|p| piece(p, 1)).collect()
+                }
             }
             Kind::Oblique {
                 base,

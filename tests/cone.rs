@@ -93,3 +93,64 @@ fn bad_cones() {
         "cone: top and base are the same size: that is a cylinder"
     );
 }
+
+#[test]
+fn a_top_cut_on_a_slant() {
+    let mut c = Cone::new(400.0, 200.0, 300.0).unwrap();
+    c.top_tilt = 15.0;
+    c.check_tilt().unwrap();
+    // Check the reach against the point where the line down the surface
+    // meets the plane, worked out in space.
+    let (ha, l) = (c.apex_height(), c.outer_radius());
+    for k in 0..8 {
+        let phi = std::f64::consts::TAU * k as f64 / 8.0;
+        let base = (200.0 * phi.cos(), 200.0 * phi.sin(), 0.0);
+        let t = 15f64.to_radians().tan();
+        // P = base + s (apex - base); z = s ha; x = base.x (1 - s); z = 300 + t x.
+        let s = (300.0 + t * base.0) / (ha + t * base.0);
+        let p = (base.0 * (1.0 - s), base.1 * (1.0 - s), s * ha);
+        let to_apex = (p.0 * p.0 + p.1 * p.1 + (ha - p.2) * (ha - p.2)).sqrt();
+        assert!(near(c.top_reach(phi), to_apex, 1e-9), "{k}");
+        assert!(c.top_reach(phi) > 0.0 && c.top_reach(phi) < l);
+    }
+    // The cut is highest toward +x, so the top comes nearest the apex there.
+    assert!(c.top_reach(0.0) < c.top_reach(std::f64::consts::PI));
+    let p = c.tilted_pattern("reducer").unwrap();
+    let names: Vec<_> = p.edges.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["base", "seam end", "top", "seam start"]);
+    // The seam is on the short side: both seam edges are the longest lines.
+    let (_, start) = p.edge_points("seam start").unwrap();
+    assert!(near(
+        start[0].dist(start[1]),
+        l - c.top_reach(std::f64::consts::PI),
+        1e-9
+    ));
+}
+
+#[test]
+fn no_tilt_is_the_plain_frustum() {
+    let mut c = Cone::new(400.0, 200.0, 300.0).unwrap();
+    let plain = c.patterns("r").remove(0).area();
+    assert!(near(c.top_reach(1.0), c.inner_radius(), 1e-9));
+    c.top_tilt = 1e-9;
+    let tilted = c.tilted_pattern("r").unwrap().area();
+    assert!(near(tilted, plain, plain * 1e-6), "{tilted} {plain}");
+}
+
+#[test]
+fn tilts_that_cannot_be_made() {
+    let mut point = Cone::new(400.0, 0.0, 300.0).unwrap();
+    point.top_tilt = 10.0;
+    assert_eq!(
+        point.check_tilt().unwrap_err().to_string(),
+        "cone: a tilted top needs a top narrower than the base"
+    );
+    let mut steep = Cone::new(400.0, 300.0, 50.0).unwrap();
+    steep.top_tilt = 60.0;
+    assert_eq!(
+        steep.tilted_pattern("x").unwrap_err().to_string(),
+        "cone: a top tilted 60 degrees runs out of the cone"
+    );
+    steep.top_tilt = 95.0;
+    assert!(steep.check_tilt().is_err());
+}

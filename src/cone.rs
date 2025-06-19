@@ -22,6 +22,9 @@ pub struct Cone {
     pub pieces: usize,
     /// Points along each arc of a piece; 0 works it out from the chord tolerance.
     pub divisions: usize,
+    /// The top cut tilted this many degrees from square, rising toward +x;
+    /// `top` is then the diameter where the cut crosses the axis.
+    pub top_tilt: f64,
 }
 
 impl Cone {
@@ -41,6 +44,7 @@ impl Cone {
             height,
             pieces: 1,
             divisions: 0,
+            top_tilt: 0.0,
         })
     }
 
@@ -92,6 +96,77 @@ impl Cone {
     pub fn outer_chord(&self) -> f64 {
         let half = (self.sector_angle() / self.pieces as f64 / 2.0).to_radians();
         2.0 * self.outer_radius() * half.sin()
+    }
+
+    /// How far from the apex, along the line down the surface at `phi`
+    /// radians round from +x, the tilted top cut falls.
+    pub fn top_reach(&self, phi: f64) -> f64 {
+        let (r, ha) = (self.big(), self.apex_height());
+        let k = self.top_tilt.to_radians().tan() * r * phi.cos();
+        let s = (self.height + k) / (ha + k);
+        (1.0 - s) * self.outer_radius()
+    }
+
+    /// Check a tilted top: it needs a frustum wider at the base, and must cut
+    /// every line down the surface between the base and the apex.
+    pub fn check_tilt(&self) -> Result<()> {
+        if self.top_tilt == 0.0 {
+            return Ok(());
+        }
+        if !(self.top > 0.0 && self.top < self.base) {
+            return Err(Error::invalid(
+                "cone",
+                "a tilted top needs a top narrower than the base",
+            ));
+        }
+        if self.top_tilt.is_nan() || self.top_tilt.abs() >= 90.0 {
+            return Err(Error::invalid(
+                "cone",
+                "a top tilted that far never meets the axis",
+            ));
+        }
+        for phi in [0.0, std::f64::consts::PI] {
+            let reach = self.top_reach(phi);
+            if !(reach > 0.0 && reach < self.outer_radius()) {
+                return Err(Error::invalid(
+                    "cone",
+                    format!(
+                        "a top tilted {} degrees runs out of the cone",
+                        self.top_tilt
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// A frustum with its top cut on a slant, in one piece, seamed on the
+    /// short side.
+    pub fn tilted_pattern(&self, name: &str) -> Result<Pattern> {
+        self.check_tilt()?;
+        let ro = self.outer_radius();
+        let span = self.sector_angle();
+        let n = if self.divisions > 0 {
+            self.divisions.max(4)
+        } else {
+            sample::divisions(ro, span, sample::TOLERANCE, 48)
+        };
+        let at = |i: usize| {
+            let psi = (90.0 - span / 2.0 + span * i as f64 / n as f64).to_radians();
+            let phi = std::f64::consts::PI + std::f64::consts::TAU * i as f64 / n as f64;
+            (p2(psi.cos(), psi.sin()), self.top_reach(phi))
+        };
+        let outer: Vec<P2> = (0..=n).map(|i| at(i).0 * ro).collect();
+        let inner: Vec<P2> = (0..=n).map(|i| at(i).0 * at(i).1).collect();
+        let ends = ((outer[0], outer[n]), (inner[0], inner[n]));
+        let mut outline = outer;
+        outline.extend(inner.iter().rev());
+        let mut p = Pattern::new(name, outline);
+        p.name_strip(ends.0, ends.1, ["base", "seam end", "top", "seam start"]);
+        let mid = at(n / 2);
+        p.label(mid.0 * ((ro + mid.1) / 2.0), name);
+        p.to_origin();
+        Ok(p)
     }
 
     /// The patterns, one per piece, each a sector with its apex at the origin

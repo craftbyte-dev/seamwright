@@ -77,7 +77,8 @@ fn a_whole_job() {
             base: 250.0,
             top: 150.0,
             height: 200.0,
-            pieces: 1
+            pieces: 1,
+            tilt: 0.0
         }
     );
 }
