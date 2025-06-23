@@ -71,6 +71,31 @@ pub struct DrawArgs {
 }
 
 #[derive(Args, Debug)]
+pub struct EstimateArgs {
+    spec: PathBuf,
+    /// Price of the metal a kilogram
+    #[arg(long)]
+    price: Option<f64>,
+    /// Cutting speed in millimetres a minute
+    #[arg(long)]
+    speed: Option<f64>,
+}
+
+pub fn estimate(a: EstimateArgs, out: &mut dyn Write) -> Result<()> {
+    let job = read_job(&a.spec)?;
+    if let Some(p) = a.price {
+        crate::error::at_least_zero("estimate", "the price", p)?;
+    }
+    if let Some(v) = a.speed {
+        crate::error::positive("estimate", "the cutting speed", v)?;
+    }
+    let pieces = job.pieces()?;
+    let e = crate::estimate::Estimate::new(&job, &pieces, job.sheet)?;
+    out.write_all(e.text(&job, a.price, a.speed).as_bytes())
+        .map_err(io)
+}
+
+#[derive(Args, Debug)]
 pub struct TableArgs {
     spec: PathBuf,
     /// The part to print the table of

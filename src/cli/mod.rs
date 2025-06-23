@@ -51,6 +51,8 @@ enum Command {
     Format,
     /// Print the layout table of one part: true lengths, stations or folds
     Table(jobs::TableArgs),
+    /// Add up a job for a quote: sheets, metal, cutting and bends
+    Estimate(jobs::EstimateArgs),
 }
 
 /// Run the command line on `args`, the program name first, and give the exit code.
@@ -82,6 +84,7 @@ pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Command::Draw(a) => jobs::draw(a, out).map(|()| OK),
         Command::Export(a) => jobs::export(a, out).map(|()| OK),
         Command::Table(a) => jobs::table(a, out).map(|()| OK),
+        Command::Estimate(a) => jobs::estimate(a, out).map(|()| OK),
         Command::Format => out
             .write_all(crate::reference::REFERENCE.as_bytes())
             .map_err(io)
