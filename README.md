@@ -36,20 +36,26 @@ Lengths can be numbers in the job's `units`, or strings such as `"1-1/2in"`
 or `"2' 6\""`.
 
 The kinds of part are `cylinder`, `cone`, `oblique`, `transition`, `elbow`,
-`hopper`, `rect-elbow`, `branch` and `profile`. The `examples` folder has a
-job of each sort.
+`flashing`, `hopper`, `rect-elbow`, `branch` and `profile`. `seamwright format`
+prints a job that uses every one of them with every field, and the `examples`
+folder has jobs of each sort, one of them in inches and sixteenths.
 
 ## Commands
 
 ```
-seamwright check job.toml          # parts that will crack, will not form or will not fit
-seamwright list job.toml           # the cut list, as text or --format csv
-seamwright nest job.toml -o out    # blanks on sheets, a drawing of each sheet
-seamwright draw job.toml -o out    # one drawing per piece, svg or --format dxf
+seamwright check job.toml            # parts that will crack, will not form or will not fit
+seamwright list job.toml             # the cut list, as text or --format csv
+seamwright nest job.toml -o out      # blanks on sheets, a drawing of each, the offcuts
+seamwright draw job.toml -o out      # one drawing per piece, svg or --format dxf
+seamwright draw job.toml -o out --title --dimensions --kerf 1.5
+seamwright table job.toml --part hood   # true lengths, stations, folds or brake settings
+seamwright estimate job.toml --price 1.8 --speed 2500
+seamwright export job.toml -o job.json
 
 seamwright bend --angle 90 --radius 2 --thickness 2
 seamwright profile "25 90 50 -90 25" --radius 1 --thickness 1.2
-seamwright gauges galvanized --units in
+seamwright gauges galvanized --units in --material galvanized
+seamwright format > reference.toml
 ```
 
 `check` exits 0 when the job is clean, 3 when it has only warnings and 1 when
@@ -58,7 +64,8 @@ a part cannot be made.
 ## How the patterns are worked out
 
 * Bends take the neutral axis, placed by a K factor from the material's
-  temper and the inside radius, or by the job's own `k`.
+  temper and the inside radius, or by the job's own `k`. Springback comes
+  from the material's yield and modulus, and the drawings say what to bend to.
 * Cylinders and right cones roll out exactly; slant cut ends are waves.
 * Oblique cones, transitions, branches and hoppers are triangulated: the
   surface is split into thin triangles whose true lengths are kept as they
